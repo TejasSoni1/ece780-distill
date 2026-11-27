@@ -143,8 +143,11 @@ def clear_course(c):
 
 def spawn_course(c, course):
     clear_course(c)
+    # Unique names per spawn: UE4 destroys actors lazily, and spawning a name that still exists is a *fatal* error
+    # that kills the simulator. Names end in the obstacle index (used by crash_analysis.py).
+    gen = f"{int(time.time() * 1000) % 10**9:09d}"
     for i, o in enumerate(course["obstacles"]):
-        c.simSpawnObject(f"ece780_obs_{i:03d}", o["asset"], Pose(Vector3r(o["x"], o["y"], o["z"])),
+        c.simSpawnObject(f"ece780_obs_{gen}_{i:03d}", o["asset"], Pose(Vector3r(o["x"], o["y"], o["z"])),
                          Vector3r(o["sx"], o["sy"], o["sz"]), physics_enabled=False)
     draw_markers(c, course)
 
@@ -165,7 +168,9 @@ def draw_markers(c, course):
     c.simPlotLineStrip([Vector3r(g[0], g[1], GROUND_Z), Vector3r(g[0], g[1], GROUND_Z - 6)], [1, 0, 0, 1], 25, -1, True)
     ring = [Vector3r(g[0], g[1] + 1.5 * math.cos(a), g[2] + 1.5 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 33)]
     c.simPlotLineStrip(ring, [1, 0, 0, 1], 10, -1, True)
-    c.simPlotLineStrip([Vector3r(s[0], s[1], GROUND_Z), Vector3r(s[0], s[1], GROUND_Z - 3)], [0, 1, 0, 1], 15, -1, True)
+    # start marker: small green cross on the ground (a vertical line would sit right on top of the drone)
+    c.simPlotLineStrip([Vector3r(s[0] - 0.6, s[1], GROUND_Z - 0.02), Vector3r(s[0] + 0.6, s[1], GROUND_Z - 0.02)], [0, 1, 0, 1], 8, -1, True)
+    c.simPlotLineStrip([Vector3r(s[0], s[1] - 0.6, GROUND_Z - 0.02), Vector3r(s[0], s[1] + 0.6, GROUND_Z - 0.02)], [0, 1, 0, 1], 8, -1, True)
 
 
 # ---------------------------------------------------------------------------------------------------------- flying
@@ -317,6 +322,17 @@ class UI:
 
     def __init__(self, record=False):
         cv2.namedWindow(self.WIN, cv2.WINDOW_AUTOSIZE)
+        cv2.imshow(self.WIN, np.zeros((560, 1000, 3), np.uint8))
+        cv2.waitKey(1)
+        # Keys typed into the AirSim window go to AirSim (its 1/2/3 toggle sub-windows), so keep this window
+        # visible on top, at the top-right of the primary screen.
+        try:
+            import ctypes
+            sw = ctypes.windll.user32.GetSystemMetrics(0)
+            cv2.moveWindow(self.WIN, max(sw - 1020, 0), 30)
+        except Exception:
+            pass
+        cv2.setWindowProperty(self.WIN, cv2.WND_PROP_TOPMOST, 1)
         self.writer = None
         self.recording = False
         self.status = []
@@ -375,7 +391,7 @@ class UI:
         cv2.imshow(self.WIN, img)
         if self.writer is not None:
             self.writer.write(img)
-        k = cv2.waitKey(1) & 0xFF
+        k = poll_key(1)
         if k in (27, ord("q")):
             return True
         if k != 255:
@@ -383,7 +399,21 @@ class UI:
         return False
 
 
-HELP = ["[1/2/3] policy A0/A1/B   [+/-] speed   [ ] ] density   [SPACE] fly   [c] compare A vs B",
+def poll_key(wait_ms):
+    """Key from the policy-view window (cv2) or, as a fallback, from the terminal running this script."""
+    k = cv2.waitKey(wait_ms) & 0xFF
+    if k == 255:
+        try:
+            import msvcrt
+            if msvcrt.kbhit():
+                k = ord(msvcrt.getwch()[0]) & 0xFF
+        except Exception:
+            pass
+    return k
+
+
+HELP = ["Type keys HERE (or in the terminal) - not in the AirSim window, where 1/2/3 toggle its camera insets.",
+        "[SPACE] fly   [c] compare A vs B   [1/2/3] policy A0/A1/B   [+/-] speed   [ ] ] density",
         "[m] margin 0.1-0.3   [n] new course   [v] record   [q] quit"]
 
 
@@ -399,6 +429,7 @@ def main():
     ap.add_argument("--batch", default=None,
                     help="non-interactive: 'speeds=4,7,10;seeds=1,2,3;policies=A0,B' -> runs all, writes demo/out/batch_*.json")
     ap.add_argument("--save_frames", action="store_true", help="save the policy view at t=3 s of each flight")
+    ap.add_argument("--autostart", action="store_true", help="interactive mode: run one A-vs-B comparison on startup")
     ap.add_argument("--show", default=None, help="re-spawn a saved course_*.json / compare_*.json and draw its trails")
     args = ap.parse_args()
 
@@ -446,12 +477,17 @@ def main():
 
     ui = UI(record=args.record)
     ui.margin = args.margin
+    print("\n=== ECE780 AirSim demo ===\nControls: click the 'ECE780 policy view' window (always on top, top-right) or "
+          "this terminal, then\n  SPACE fly | c compare A vs B | 1/2/3 policy | +/- speed | [ ] density | m margin | "
+          "n new course | v record | q quit\n(Keys typed into the AirSim window go to AirSim itself.)\n")
     key, speed, density, seed = args.policy, args.speed, args.density, args.seed
     course = make_course(seed, speed, density, args.alt)
     spawn_course(c, course)
     flyer.setup_vehicle(course["start"], 0.0)
     last = []
     runs_here = []
+    if args.autostart:
+        ui.pending_key = ord("c")  # fly A0 then B once on startup
     while True:
         depth, rgb, st = flyer.observe()
         k = st.kinematics_estimated
@@ -462,7 +498,7 @@ def main():
         img = ui.compose(rgb, depth, x[0, 0].numpy(), key, {**course, "speed": speed, "density": density}, 0.0,
                          float(np.linalg.norm(ned2flu(k.linear_velocity))), dist, None, banner=banner)
         cv2.imshow(ui.WIN, img)
-        kk = cv2.waitKey(30) & 0xFF
+        kk = poll_key(30)
         if ui.pending_key is not None:
             kk, ui.pending_key = ui.pending_key, None
         if kk in (27, ord("q")):

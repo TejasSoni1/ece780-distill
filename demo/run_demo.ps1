@@ -3,7 +3,8 @@
 #   pwsh demo\run_demo.ps1 -Speed 9 -Policy B
 param(
   [string]$Blocks = "$env:USERPROFILE\AirSimEnvs\Blocks\WindowsNoEditor\Blocks.exe",
-  [string]$Policy = "A0", [double]$Speed = 7, [double]$Density = 1.0, [int]$Seed = 1
+  [string]$Policy = "A0", [double]$Speed = 7, [double]$Density = 1.0, [int]$Seed = 1,
+  [switch]$Autostart   # fly A0 then B once as soon as the demo opens
 )
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
@@ -27,5 +28,6 @@ if (-not (Get-Process Blocks -ErrorAction SilentlyContinue)) {
   Start-Sleep 3
 }
 Push-Location $root
-& $py (Join-Path $here "airsim_demo.py") --policy $Policy --speed $Speed --density $Density --seed $Seed
+$extra = @(); if ($Autostart) { $extra += "--autostart" }
+& $py (Join-Path $here "airsim_demo.py") --policy $Policy --speed $Speed --density $Density --seed $Seed @extra
 Pop-Location

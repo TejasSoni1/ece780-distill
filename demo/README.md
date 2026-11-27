@@ -11,7 +11,13 @@ pwsh demo\run_demo.ps1
 This does three things:
 1. Starts `Blocks.exe` with [airsim_settings.json](airsim_settings.json). The AirSim GUI is a chase camera, with the depth view in the bottom-left and the FPV camera in the bottom-right.
 2. Waits for the AirSim API.
-3. Opens the **policy view** window. Keys are handled there:
+3. Opens the **policy view** window (always on top, top-right of the screen).
+
+Add `-Autostart` to fly one A-vs-B comparison as soon as it opens.
+
+**Type keys into the policy view window, or into the demo's terminal. Not into the AirSim window:** AirSim has its own keys there (`1`/`2`/`3` toggle its camera insets, `F1` help).
+
+The keys:
 
 | key | |
 |---|---|
