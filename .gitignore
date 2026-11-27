@@ -1,0 +1,13 @@
+# papers (copyrighted; keep local)
+*.pdf
+# python / tooling
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv*/
+venv*/
+# large sim binaries / downloads
+*.zip
+sim_envs/
+# demo recordings scratch
+demo/out/

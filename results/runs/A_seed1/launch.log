@@ -1,0 +1,6 @@
+=== 2026-11-27T02:00:57-05:00 launch A_seed1
+host=255hx commit=973c4083419011498ad1a951bba41b0ddc2ed435 branch=ece780-stage0 dirty_files=0
+torch=2.8.0+cu128 12.8
+cmd: python main_cuda.py --single --speed_mtp 4 --coef_d_acc 0.01 --coef_d_jerk 0.001 --ground_voxels --random_rotation --yaw_drift --coef_collide 7.5 --coef_obj_avoidance 3.0 --cam_angle 20 --fov_x_half_tan 0.82  --run_dir /home/base/ece780/runs/A_seed1 --seed 1
+2026-11-27T02:00:58-05:00 attempt 1 start
+2026-11-27T05:41:31-05:00 attempt 1 exit code 0

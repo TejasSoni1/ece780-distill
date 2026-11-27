@@ -1,0 +1,125 @@
+[
+  {
+    "model": "teacher_arch (from scratch)",
+    "params": 272102,
+    "macs": 24209912,
+    "cpu_ms": 2.582,
+    "uses": [
+      "state",
+      "dce",
+      "grid"
+    ]
+  },
+  {
+    "model": "grid_mlp w=0.5 mlp 128-64 gru64",
+    "params": 90614,
+    "macs": 6574684,
+    "cpu_ms": 1.347,
+    "uses": [
+      "state",
+      "dce",
+      "grid"
+    ]
+  },
+  {
+    "model": "nogrid_dce gru64",
+    "params": 88518,
+    "macs": 87680,
+    "cpu_ms": 0.046,
+    "uses": [
+      "state",
+      "dce"
+    ]
+  },
+  {
+    "model": "nogrid_dce gru256",
+    "params": 312006,
+    "macs": 310016,
+    "cpu_ms": 0.054,
+    "uses": [
+      "state",
+      "dce"
+    ]
+  },
+  {
+    "model": "nogrid_cnn 48x64 w=1",
+    "params": 14082566,
+    "macs": 67540032,
+    "cpu_ms": 3.378,
+    "uses": [
+      "state",
+      "depth"
+    ]
+  },
+  {
+    "model": "nogrid_cnn 24x32 w=1",
+    "params": 2679302,
+    "macs": 12268608,
+    "cpu_ms": 0.611,
+    "uses": [
+      "state",
+      "depth"
+    ]
+  },
+  {
+    "model": "nogrid_cnn 12x16 w=1 (DiffPhys-sized)",
+    "params": 516614,
+    "macs": 1461312,
+    "cpu_ms": 0.199,
+    "uses": [
+      "state",
+      "depth"
+    ]
+  },
+  {
+    "model": "nogrid_cnn 12x16 w=0.5",
+    "params": 130822,
+    "macs": 368160,
+    "cpu_ms": 0.146,
+    "uses": [
+      "state",
+      "depth"
+    ]
+  },
+  {
+    "model": "nogrid_cnn 12x16 w=0.25",
+    "params": 33542,
+    "macs": 93456,
+    "cpu_ms": 0.136,
+    "uses": [
+      "state",
+      "depth"
+    ]
+  },
+  {
+    "model": "TEACHER grid encoder (3D ResNet)",
+    "params": 72992,
+    "macs": 24011640,
+    "cpu_ms": 2.454
+  },
+  {
+    "model": "TEACHER MLP+GRU+head",
+    "params": 199500,
+    "macs": 198656,
+    "cpu_ms": 0.049
+  },
+  {
+    "model": "TEACHER full network (excl. DCE, excl. mapping)",
+    "params": 272492,
+    "macs": 24210296,
+    "cpu_ms": 2.662
+  },
+  {
+    "model": "TEACHER DCE encoder (270x480, frozen)",
+    "params": 2123840,
+    "macs": 357979648,
+    "cpu_ms": 7.167
+  },
+  {
+    "model": "TEACHER mapping (ray-march + crop)",
+    "params": 0,
+    "macs": null,
+    "cpu_ms": null,
+    "note": "TODO: standalone grid builder; sim does 135x240 rays x 101 samples per step"
+  }
+]

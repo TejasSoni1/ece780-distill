@@ -1,0 +1,4 @@
+973c408 ece780: fix auto-resume (RNG state must be a CPU ByteTensor)
+9b08595 ece780: seed, run_dir, full-state ckpt + auto-resume, metrics.csv, stop_iter, NaN marker (no training-math changes)
+202f077 compat: use scalar_type() in AT_DISPATCH (cherry-picked from az40 updated branch) for PyTorch 2.8
+upstream: https://github.com/az40/DiffPhysDrone master@2719361 (authors: HenryHuYu/DiffPhysDrone)

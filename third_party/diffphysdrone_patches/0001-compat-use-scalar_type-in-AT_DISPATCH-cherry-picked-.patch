@@ -1,0 +1,77 @@
+From 202f0774f240b230da89671cd92a003cede78b05 Mon Sep 17 00:00:00 2001
+From: ECE780 <noreply@anthropic.com>
+Date: Thu, 26 Nov 2026 20:34:32 -0500
+Subject: [PATCH 1/3] compat: use scalar_type() in AT_DISPATCH (cherry-picked
+ from az40 updated branch) for PyTorch 2.8
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/dynamics_kernel.cu | 6 +++---
+ src/quadsim_kernel.cu  | 6 +++---
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/src/dynamics_kernel.cu b/src/dynamics_kernel.cu
+index cd9a026..ae3153e 100644
+--- a/src/dynamics_kernel.cu
++++ b/src/dynamics_kernel.cu
+@@ -292,7 +292,7 @@ std::vector<torch::Tensor> run_forward_cuda(
+ 
+     const int threads = R.size(0);
+     const dim3 blocks(1);
+-    AT_DISPATCH_FLOATING_TYPES(R.type(), "run_forward_cuda", ([&] {
++    AT_DISPATCH_FLOATING_TYPES(R.scalar_type(), "run_forward_cuda", ([&] {
+         run_forward_cuda_kernel<scalar_t><<<blocks, threads>>>(
+             R.packed_accessor<scalar_t,3,torch::RestrictPtrTraits,size_t>(),
+             dg.packed_accessor<scalar_t,2,torch::RestrictPtrTraits,size_t>(),
+@@ -338,7 +338,7 @@ std::vector<torch::Tensor> run_backward_cuda(
+ 
+     const int threads = R.size(0);
+     const dim3 blocks(1);
+-    AT_DISPATCH_FLOATING_TYPES(R.type(), "run_backward_cuda", ([&] {
++    AT_DISPATCH_FLOATING_TYPES(R.scalar_type(), "run_backward_cuda", ([&] {
+         run_backward_cuda_kernel<scalar_t><<<blocks, threads>>>(
+             R.packed_accessor<scalar_t,3,torch::RestrictPtrTraits,size_t>(),
+             dg.packed_accessor<scalar_t,2,torch::RestrictPtrTraits,size_t>(),
+@@ -371,7 +371,7 @@ torch::Tensor update_state_vec_cuda(
+     const int threads = a_thr.size(0);
+     const dim3 blocks(1);
+     torch::Tensor R_new = torch::empty_like(R);
+-    AT_DISPATCH_FLOATING_TYPES(a_thr.type(), "update_state_vec", ([&] {
++    AT_DISPATCH_FLOATING_TYPES(a_thr.scalar_type(), "update_state_vec", ([&] {
+         update_state_vec_cuda_kernel<scalar_t><<<blocks, threads>>>(
+             R_new.packed_accessor<scalar_t,3,torch::RestrictPtrTraits,size_t>(),
+             R.packed_accessor<scalar_t,3,torch::RestrictPtrTraits,size_t>(),
+diff --git a/src/quadsim_kernel.cu b/src/quadsim_kernel.cu
+index 434056d..0fdbd97 100644
+--- a/src/quadsim_kernel.cu
++++ b/src/quadsim_kernel.cu
+@@ -333,7 +333,7 @@ void render_cuda(
+     size_t state_size = canvas.numel();
+     const dim3 blocks((state_size + threads - 1) / threads);
+ 
+-    AT_DISPATCH_FLOATING_TYPES(canvas.type(), "render_cuda", ([&] {
++    AT_DISPATCH_FLOATING_TYPES(canvas.scalar_type(), "render_cuda", ([&] {
+         render_cuda_kernel<scalar_t><<<blocks, threads>>>(
+             canvas.packed_accessor<scalar_t,3,torch::RestrictPtrTraits,size_t>(),
+             flow.packed_accessor<scalar_t,4,torch::RestrictPtrTraits,size_t>(),
+@@ -359,7 +359,7 @@ void rerender_backward_cuda(
+     size_t state_size = dddp.numel();
+     const dim3 blocks((state_size + threads - 1) / threads);
+ 
+-    AT_DISPATCH_FLOATING_TYPES(depth.type(), "rerender_backward_cuda", ([&] {
++    AT_DISPATCH_FLOATING_TYPES(depth.scalar_type(), "rerender_backward_cuda", ([&] {
+         rerender_backward_cuda_kernel<scalar_t><<<blocks, threads>>>(
+             depth.packed_accessor<scalar_t,4,torch::RestrictPtrTraits,size_t>(),
+             dddp.packed_accessor<scalar_t,4,torch::RestrictPtrTraits,size_t>(),
+@@ -379,7 +379,7 @@ void find_nearest_pt_cuda(
+     const int threads = 1024;
+     size_t state_size = pos.size(0) * pos.size(1);
+     const dim3 blocks((state_size + threads - 1) / threads);
+-    AT_DISPATCH_FLOATING_TYPES(pos.type(), "nearest_pt_cuda", ([&] {
++    AT_DISPATCH_FLOATING_TYPES(pos.scalar_type(), "nearest_pt_cuda", ([&] {
+         nearest_pt_cuda_kernel<scalar_t><<<blocks, threads>>>(
+             nearest_pt.packed_accessor<scalar_t,3,torch::RestrictPtrTraits,size_t>(),
+             balls.packed_accessor<scalar_t,3,torch::RestrictPtrTraits,size_t>(),
+-- 
+2.43.0
+

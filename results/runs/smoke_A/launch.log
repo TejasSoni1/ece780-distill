@@ -1,0 +1,6 @@
+=== 2026-11-26T20:37:55-05:00 launch smoke_A
+host=255hx commit=9b08595d2679e83378645a63903bbbadc7b3ccff branch=ece780-stage0 dirty_files=0
+torch=2.8.0+cu128 12.8
+cmd: python main_cuda.py --single --speed_mtp 4 --coef_d_acc 0.01 --coef_d_jerk 0.001 --ground_voxels --random_rotation --yaw_drift --coef_collide 7.5 --coef_obj_avoidance 3.0 --cam_angle 20 --fov_x_half_tan 0.82  --run_dir /home/base/ece780/runs/smoke_A --seed 0 --stop_iter 600 --ckpt_every 200
+2026-11-26T20:37:55-05:00 attempt 1 start
+2026-11-26T20:40:39-05:00 attempt 1 exit code 0

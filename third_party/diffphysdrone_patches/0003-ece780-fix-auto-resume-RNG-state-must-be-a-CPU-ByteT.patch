@@ -1,0 +1,29 @@
+From 973c4083419011498ad1a951bba41b0ddc2ed435 Mon Sep 17 00:00:00 2001
+From: ECE780 <noreply@anthropic.com>
+Date: Thu, 26 Nov 2026 20:54:08 -0500
+Subject: [PATCH 3/3] ece780: fix auto-resume (RNG state must be a CPU
+ ByteTensor)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ main_cuda.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/main_cuda.py b/main_cuda.py
+index 3c66fcc..8c264e9 100644
+--- a/main_cuda.py
++++ b/main_cuda.py
+@@ -108,8 +108,8 @@ if _last_ckpt and os.path.exists(_last_ckpt):
+     optim.load_state_dict(ck['optim'])
+     sched.load_state_dict(ck['sched'])
+     random.setstate(ck['py_rng'])
+-    torch.set_rng_state(ck['torch_rng'])
+-    torch.cuda.set_rng_state(ck['cuda_rng'])
++    torch.set_rng_state(ck['torch_rng'].cpu())
++    torch.cuda.set_rng_state(ck['cuda_rng'].cpu())
+     start_iter = ck['iter'] + 1
+     print(f'auto-resumed from {_last_ckpt} at iter {start_iter}')
+ 
+-- 
+2.43.0
+

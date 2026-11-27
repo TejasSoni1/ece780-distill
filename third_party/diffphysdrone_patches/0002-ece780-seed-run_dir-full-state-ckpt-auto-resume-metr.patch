@@ -1,0 +1,120 @@
+From 9b08595d2679e83378645a63903bbbadc7b3ccff Mon Sep 17 00:00:00 2001
+From: ECE780 <noreply@anthropic.com>
+Date: Thu, 26 Nov 2026 20:37:49 -0500
+Subject: [PATCH 2/3] ece780: seed, run_dir, full-state ckpt + auto-resume,
+ metrics.csv, stop_iter, NaN marker (no training-math changes)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ main_cuda.py | 73 ++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 68 insertions(+), 5 deletions(-)
+
+diff --git a/main_cuda.py b/main_cuda.py
+index 2911b85..3c66fcc 100644
+--- a/main_cuda.py
++++ b/main_cuda.py
+@@ -41,8 +41,24 @@ parser.add_argument('--scaffold', default=False, action='store_true')
+ parser.add_argument('--random_rotation', default=False, action='store_true')
+ parser.add_argument('--yaw_drift', default=False, action='store_true')
+ parser.add_argument('--no_odom', default=False, action='store_true')
++# --- ECE780 additions (bookkeeping only; no change to the training math) ---
++parser.add_argument('--seed', type=int, default=0)
++parser.add_argument('--run_dir', default=None, help='dir for tensorboard, metrics.csv, checkpoints; enables auto-resume')
++parser.add_argument('--ckpt_every', type=int, default=1000, help='full-state (model+optim+sched+rng) checkpoint period')
++parser.add_argument('--stop_iter', type=int, default=None, help='stop early at this iter without changing the LR schedule (which uses num_iters)')
+ args = parser.parse_args()
+-writer = SummaryWriter()
++
++import os, json, random, time, csv
++random.seed(args.seed)
++torch.manual_seed(args.seed)
++torch.cuda.manual_seed_all(args.seed)
++if args.run_dir is not None:
++    os.makedirs(os.path.join(args.run_dir, 'ckpt'), exist_ok=True)
++    writer = SummaryWriter(log_dir=os.path.join(args.run_dir, 'tb'))
++    with open(os.path.join(args.run_dir, 'args.json'), 'w') as f:
++        json.dump(vars(args), f, indent=2)
++else:
++    writer = SummaryWriter()
+ print(args)
+ 
+ device = torch.device('cuda')
+@@ -84,7 +100,31 @@ def is_save_iter(i):
+         return (i + 1) % 250 == 0
+     return (i + 1) % 1000 == 0
+ 
+-pbar = tqdm(range(args.num_iters), ncols=80)
++start_iter = 0
++_last_ckpt = os.path.join(args.run_dir, 'ckpt', 'last.pth') if args.run_dir else None
++if _last_ckpt and os.path.exists(_last_ckpt):
++    ck = torch.load(_last_ckpt, map_location=device, weights_only=False)
++    model.load_state_dict(ck['model'])
++    optim.load_state_dict(ck['optim'])
++    sched.load_state_dict(ck['sched'])
++    random.setstate(ck['py_rng'])
++    torch.set_rng_state(ck['torch_rng'])
++    torch.cuda.set_rng_state(ck['cuda_rng'])
++    start_iter = ck['iter'] + 1
++    print(f'auto-resumed from {_last_ckpt} at iter {start_iter}')
++
++def save_full_ckpt(i):
++    tmp = _last_ckpt + '.tmp'
++    torch.save({'model': model.state_dict(), 'optim': optim.state_dict(), 'sched': sched.state_dict(),
++                'py_rng': random.getstate(), 'torch_rng': torch.get_rng_state(),
++                'cuda_rng': torch.cuda.get_rng_state(), 'iter': i, 'args': vars(args)}, tmp)
++    os.replace(tmp, _last_ckpt)
++
++_csv_path = os.path.join(args.run_dir, 'metrics.csv') if args.run_dir else None
++_csv_header_done = _csv_path is not None and os.path.exists(_csv_path)
++_t0 = time.time()
++_end_iter = args.num_iters if args.stop_iter is None else min(args.stop_iter, args.num_iters)
++pbar = tqdm(range(start_iter, _end_iter), ncols=80, mininterval=30)
+ # depths = []
+ # states = []
+ B = args.batch_size
+@@ -214,6 +254,8 @@ for i in pbar:
+ 
+     if torch.isnan(loss):
+         print("loss is nan, exiting...")
++        if args.run_dir is not None:
++            open(os.path.join(args.run_dir, 'NAN'), 'w').write(f'nan loss at iter {i}\n')
+         exit(1)
+ 
+     pbar.set_description_str(f'loss: {loss:.3f}')
+@@ -268,9 +310,30 @@ for i in pbar:
+             writer.add_figure('p_history', fig_p, i + 1)
+             writer.add_figure('v_history', fig_v, i + 1)
+             writer.add_figure('a_reals', fig_a, i + 1)
++            plt.close('all')
+         if (i + 1) % 10000 == 0:
+-            torch.save(model.state_dict(), f'checkpoint{i//10000:04d}.pth')
++            _ck_dir = os.path.join(args.run_dir, 'ckpt') if args.run_dir else '.'
++            torch.save(model.state_dict(), f'{_ck_dir}/checkpoint{i//10000:04d}.pth')
+         if (i + 1) % 25 == 0:
+-            for k, v in scaler_q.items():
+-                writer.add_scalar(k, sum(v) / len(v), i + 1)
++            _row = {k: sum(v) / len(v) for k, v in scaler_q.items()}
++            for k, v in _row.items():
++                writer.add_scalar(k, v, i + 1)
++            sim_steps = (i + 1) * B * args.timesteps
++            writer.add_scalar('reward_neg_loss_vs_simsteps', -_row['loss'], sim_steps)
++            if _csv_path is not None:
++                _row = {'iter': i + 1, 'sim_steps': sim_steps, 'wall_s': round(time.time() - _t0, 1),
++                        'lr': sched.get_last_lr()[0], **_row}
++                with open(_csv_path, 'a', newline='') as f:
++                    w = csv.DictWriter(f, fieldnames=list(_row.keys()))
++                    if not _csv_header_done:
++                        w.writeheader()
++                        _csv_header_done = True
++                    w.writerow(_row)
++                if (i + 1) % 500 == 0:
++                    print(f"[iter {i+1}] sim_steps={sim_steps:.3e} loss={_row['loss']:.3f} "
++                          f"success={_row['success']:.3f} avg_speed={_row['avg_speed']:.2f} "
++                          f"it/s={(i + 1 - start_iter) / (time.time() - _t0):.2f} "
++                          f"mem={torch.cuda.max_memory_allocated() / 2**20:.0f}MiB", flush=True)
+             scaler_q.clear()
++        if _last_ckpt and ((i + 1) % args.ckpt_every == 0 or i + 1 == _end_iter):
++            save_full_ckpt(i)
+-- 
+2.43.0
+
