@@ -49,5 +49,13 @@ One entry per non-obvious choice (date, decision, alternatives, why). Newest at 
 ### 2026-11-26: Overnight health monitoring
 - `scripts/watchdog.sh` (tmux `watchdog`) runs in WSL every 5 min and costs no LLM tokens. It writes `runs/health.log` and alerts to `runs/ALERTS.log`. It kills a run whose metrics stall for 15 min, so the queue retry loop auto-resumes it, and relaunches the queue if its tmux session vanishes. The agent waits on `scripts/wait_alert.sh` and is only woken by an alert or by queue completion.
 
+### 2026-11-27: AirSim demo of the Stage 0 policies (requested by Tejas)
+- SPEC v2 lists AirSim as out of scope *for the project*. This is a demo and transfer check of the Stage 0 DiffPhysDrone policies only, requested explicitly. No project pipeline depends on it.
+- **Used:** Microsoft AirSim v1.8.1 Windows `Blocks` (native GUI; the authors' release only ships Linux AirSim builds for the swarm task, and a ROS1/Flightmare workspace for single-agent).
+- **Control conversion:** copied from the authors' `swarm/eval.py`, with the sign conventions verified empirically (`demo/probe_controls.py`).
+- **Timing:** lock-stepped (`simPause` + `simContinueForTime`) so results don't depend on PC speed.
+- **Courses:** generated in the style of the training worlds rather than using Blocks' own geometry (in-distribution obstacles, controlled density).
+- AirSim renders debug lines into the depth camera, so markers are flushed before every flight.
+
 ### 2026-11-26: "α = 0" for Run B is `--grad_decay 1.0`
 - The code multiplies ∂x_{t+1}/∂x_t (for p and v, in `run_backward_cuda_kernel`) by `grad_decay ** dt`. The paper's factor is e^{−αΔt}, so `grad_decay = e^{−α}`. Vanilla BPTT (α = 0) is therefore `grad_decay = 1.0`. This is the only change from Run A.

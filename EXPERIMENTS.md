@@ -20,6 +20,15 @@ Throughput measurements (Run A config): 1 process 3.8 it/s (GPU util about 45%, 
 
 Plot: `python /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/plot_curves.py` (in WSL, env `diffphys`) writes `figs/stage0_reward_curves.png`.
 
+### Post-training evaluations (2026-11-27)
+
+| id | what | result |
+|---|---|---|
+| `dp-eval` | `scripts/eval_diffphys.py`: 2,048 held-out worlds per policy (seeds 10000–10007 × 256) in the DiffPhysDrone sim, identical worlds and noise across policies, target recomputed toward the goal every step | A0 0.937 collision-free at 5.97 m/s avg, progress 0.86; A1 0.932 / 5.98 / 0.86; B 0.973 / 4.45 / 0.51. Results in `results/diffphys_eval/` |
+| `dp-eval-drift` | same with the training-time yaw-drift perturbation (`--yaw_drift`) | A0 0.941 / 6.41; A1 0.940 / 6.38; B 0.979 / 4.83. Results in `results/diffphys_eval_yawdrift/` |
+| `airsim-batch` | `demo/airsim_demo.py --batch`: AirSim 1.8.1 Blocks, 15 random forests (target 4/7/10 m/s × 5 seeds) × {A0, A1, B}, lock-stepped at 15 Hz sim time | see RESULTS.md §4. Results in `results/airsim/` |
+| (discarded) | first AirSim batch, stopped after 2 runs: debug trajectory lines were being rendered into the depth camera, so later policies saw earlier trails | fixed (markers flushed before each flight); data not used |
+
 ---
 
 ## Teacher / distillation infrastructure (no training yet)

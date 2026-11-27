@@ -1,0 +1,35 @@
+{
+  "SeeDocsAt": "https://github.com/Microsoft/AirSim/blob/main/docs/settings.md",
+  "SettingsVersion": 1.2,
+  "SimMode": "Multirotor",
+  "ClockSpeed": 1.0,
+  "ViewMode": "SpringArmChase",
+  "LogMessagesVisible": false,
+  "ApiServerPort": 41451,
+  "LocalHostIp": "127.0.0.1",
+  "CameraDefaults": {
+    "CaptureSettings": [
+      { "ImageType": 0, "Width": 320, "Height": 240, "FOV_Degrees": 79 },
+      { "ImageType": 1, "Width": 64, "Height": 48, "FOV_Degrees": 79 },
+      { "ImageType": 3, "Width": 320, "Height": 240, "FOV_Degrees": 79 }
+    ]
+  },
+  "Vehicles": {
+    "drone": {
+      "VehicleType": "SimpleFlight",
+      "DefaultVehicleState": "Armed",
+      "Cameras": {
+        "depth_cam": {
+          "X": 0.25, "Y": 0.0, "Z": -0.1,
+          "Pitch": 20, "Roll": 0, "Yaw": 0
+        }
+      },
+      "X": 0, "Y": 0, "Z": 0, "Yaw": 0
+    }
+  },
+  "SubWindows": [
+    { "WindowID": 0, "CameraName": "depth_cam", "ImageType": 3, "VehicleName": "drone", "Visible": true },
+    { "WindowID": 1, "CameraName": "depth_cam", "ImageType": 0, "VehicleName": "drone", "Visible": false },
+    { "WindowID": 2, "CameraName": "depth_cam", "ImageType": 0, "VehicleName": "drone", "Visible": true }
+  ]
+}
