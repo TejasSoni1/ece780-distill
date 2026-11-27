@@ -353,9 +353,10 @@ class UI:
         put = lambda s, xy, sc=0.6, c=(235, 235, 235), th=1: cv2.putText(canvas, s, xy, cv2.FONT_HERSHEY_SIMPLEX, sc, c, th, cv2.LINE_AA)
         put(f"policy {key}: {name}", (10, 28), 0.7, col, 2)
         put("depth 64x48, log scale (near = bright)", (670, 34), 0.5)
-        put(f"network input 16x12 (3/d-0.6)  margin {self.margin:.2f}", (670, 294), 0.5)
-        hud = f"t {t:5.1f}s   speed {spd:4.1f} m/s   target {course['speed']:.0f} m/s   to goal {dist:5.1f} m   density x{course['density']:.2f}"
-        put(hud, (14, 64), 0.55, (255, 255, 255), 1)
+        put("network input 16x12 (3/d - 0.6)", (670, 294), 0.5)
+        hud = (f"t {t:4.1f}s  speed {spd:4.1f} m/s  target {course['speed']:.0f} m/s  to goal {dist:4.1f} m  "
+               f"density x{course['density']:.2f}  margin {self.margin:.2f}")
+        put(hud, (14, 64), 0.5, (255, 255, 255), 1)
         if wall_rate is not None:
             put(f"sim/wall {wall_rate:.2f}x", (560, 512), 0.45, (180, 180, 180))
         if outcome:
