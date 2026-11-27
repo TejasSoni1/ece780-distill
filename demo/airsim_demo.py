@@ -52,7 +52,9 @@ GROUND_Z = 1.0          # NED z of Blocks' ground plane (Ground_5 actor)
 COURSE_X0 = 85.0        # open ground east of Blocks' static geometry (which ends at x = 63 m)
 CTL_DT = 1 / 15         # policy rate used in training
 HOVER_THR = 0.594       # measured: SimpleFlight default quad hovers at throttle ~0.59 (demo/probe_controls.py)
-GOAL_RADIUS = 2.0       # the policy was never trained to stop on a point (target speed just shrinks near the goal)
+CHASE_CAM = "chase"     # external camera (airsim_settings.json "ExternalCameras"), display only
+CHASE_BACK, CHASE_UP, CHASE_PITCH = 6.0, 2.2, -14.0   # metres behind, metres above, degrees
+GOAL_RADIUS = 2.0      # the policy was never trained to stop on a point (target speed just shrinks near the goal)
 
 
 class DiffPhysModel(nn.Module):
@@ -180,6 +182,8 @@ class Flyer:
         self.args = args
         self.models = {k: load_policy(k) for k in POLICIES}
         self.writer = None
+        self.chase_yaw = None
+        self.chase_warned = False
 
     def setup_vehicle(self, start, yaw):
         c = self.c
@@ -213,6 +217,35 @@ class Flyer:
         rgb = rgb.reshape(resp[1].height, resp[1].width, 3) if rgb.size else np.zeros((240, 320, 3), np.uint8)
         st = c.getMultirotorState(VEH)
         return depth, rgb, st
+
+    def chase_view(self, st, snap=False):
+        """Third-person view from the external camera CHASE_CAM, moved each step to sit behind/above the drone.
+        Follows the (smoothed) direction of travel, ignoring roll/pitch, so the view stays level.
+        Purely for display: the policy only sees the depth camera."""
+        c = self.c
+        k = st.kinematics_estimated
+        p, v = k.position, k.linear_velocity
+        _, _, yaw = airsim.to_eularian_angles(k.orientation)
+        if math.hypot(v.x_val, v.y_val) > 1.0:
+            yaw = math.atan2(v.y_val, v.x_val)
+        if snap or self.chase_yaw is None:
+            self.chase_yaw = yaw
+        else:  # angle low-pass
+            self.chase_yaw += 0.15 * math.atan2(math.sin(yaw - self.chase_yaw), math.cos(yaw - self.chase_yaw))
+        cy, sy = math.cos(self.chase_yaw), math.sin(self.chase_yaw)
+        cam_p = Vector3r(p.x_val - CHASE_BACK * cy, p.y_val - CHASE_BACK * sy, p.z_val - CHASE_UP)
+        try:
+            c.simSetCameraPose(CHASE_CAM, Pose(cam_p, airsim.to_quaternion(math.radians(CHASE_PITCH), 0, self.chase_yaw)),
+                               external=True)
+            r = c.simGetImages([airsim.ImageRequest(CHASE_CAM, airsim.ImageType.Scene, False, False)], external=True)[0]
+            img = np.frombuffer(r.image_data_uint8, dtype=np.uint8)
+            if img.size:
+                return img.reshape(r.height, r.width, 3)
+        except Exception as e:  # external cameras missing from settings -> show a placeholder
+            if not self.chase_warned:
+                print("chase camera unavailable:", e)
+                self.chase_warned = True
+        return np.zeros((360, 480, 3), np.uint8)
 
     def fly(self, course, key, ui=None, max_time=None):
         """One episode. Returns a result dict (trajectory, outcome)."""
@@ -290,7 +323,8 @@ class Flyer:
             thr = float(np.clip(thrust / 9.80665 * HOVER_THR, 0.0, 1.0))
 
             if ui is not None:
-                quit_req = ui.draw(rgb, depth, x[0, 0].numpy(), key, course, t_sim, speeds[-1], dist, outcome,
+                chase = self.chase_view(st, snap=(step == 0))
+                quit_req = ui.draw(chase, rgb, depth, x[0, 0].numpy(), key, course, t_sim, speeds[-1], dist, outcome,
                                    wall_rate=(t_sim / max(time.time() - wall0, 1e-3)))
                 if quit_req:
                     outcome = outcome or "aborted"
@@ -320,19 +354,30 @@ class Flyer:
 class UI:
     WIN = "ECE780 policy view"
 
+    W, H = 1280, 740   # canvas size (the window itself is freely resizable; the canvas is scaled to fit)
+
     def __init__(self, record=False):
-        cv2.namedWindow(self.WIN, cv2.WINDOW_AUTOSIZE)
-        cv2.imshow(self.WIN, np.zeros((560, 1000, 3), np.uint8))
+        try:  # crisp, correctly-sized window under Windows display scaling
+            import ctypes
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            pass
+        cv2.namedWindow(self.WIN, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+        cv2.imshow(self.WIN, np.zeros((self.H, self.W, 3), np.uint8))
         cv2.waitKey(1)
         # Keys typed into the AirSim window go to AirSim (its 1/2/3 toggle sub-windows), so keep this window
         # visible on top, at the top-right of the primary screen.
         try:
             import ctypes
-            sw = ctypes.windll.user32.GetSystemMetrics(0)
-            cv2.moveWindow(self.WIN, max(sw - 1020, 0), 30)
+            sw, sh = ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)
+            scale = min(1.0, 0.5 * sw / self.W, 0.85 * sh / self.H)
+            w, h = int(self.W * scale), int(self.H * scale)
+            cv2.resizeWindow(self.WIN, w, h)
+            cv2.moveWindow(self.WIN, max(sw - w - 20, 0), 30)
         except Exception:
-            pass
+            cv2.resizeWindow(self.WIN, self.W * 3 // 4, self.H * 3 // 4)
         cv2.setWindowProperty(self.WIN, cv2.WND_PROP_TOPMOST, 1)
+        self.swap = False   # 't' swaps the big panel between the chase view and the drone's FPV camera
         self.writer = None
         self.recording = False
         self.status = []
@@ -351,38 +396,52 @@ class UI:
         else:
             os.makedirs(OUT, exist_ok=True)
             fn = os.path.join(OUT, datetime.now().strftime("demo_%Y%m%d_%H%M%S.mp4"))
-            self.writer = cv2.VideoWriter(fn, cv2.VideoWriter_fourcc(*"mp4v"), 15, (1000, 560))
+            self.writer = cv2.VideoWriter(fn, cv2.VideoWriter_fourcc(*"mp4v"), 15, (self.W, self.H))
             self.recording = True
             print("recording to", fn)
 
-    def compose(self, rgb, depth, net_in, key, course, t, spd, dist, outcome, wall_rate=None, banner=None):
-        canvas = np.full((560, 1000, 3), 24, np.uint8)
-        fpv = cv2.resize(rgb, (640, 480), interpolation=cv2.INTER_LINEAR)
-        canvas[40:520, 10:650] = fpv
+    def compose(self, chase, rgb, depth, net_in, key, course, t, spd, dist, outcome, wall_rate=None, banner=None):
+        canvas = np.full((self.H, self.W, 3), 24, np.uint8)
+        put = lambda s, xy, sc=0.6, c=(235, 235, 235), th=1: cv2.putText(canvas, s, xy, cv2.FONT_HERSHEY_SIMPLEX, sc, c, th, cv2.LINE_AA)
+
+        def panel(img, x, y, w, h, label, interp=cv2.INTER_LINEAR):
+            canvas[y:y + h, x:x + w] = cv2.resize(img, (w, h), interpolation=interp)
+            (tw, th_), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+            cv2.rectangle(canvas, (x, y), (x + tw + 10, y + th_ + 10), (0, 0, 0), -1)
+            put(label, (x + 5, y + th_ + 5), 0.45, (230, 230, 230))
+
         d = np.clip(np.log(np.clip(depth, 0.3, 30) / 0.3) / np.log(100.0), 0, 1)  # log scale, 0.3-30 m
         dvis = cv2.applyColorMap((255 * (1 - d)).astype(np.uint8), cv2.COLORMAP_VIRIDIS)
-        canvas[40:280, 670:990] = cv2.resize(dvis, (320, 240), interpolation=cv2.INTER_NEAREST)
         n = np.clip((net_in + 0.6) / 4.0, 0, 1)
         nvis = cv2.applyColorMap((255 * n).astype(np.uint8), cv2.COLORMAP_MAGMA)
-        canvas[300:540, 670:990] = cv2.resize(nvis, (320, 240), interpolation=cv2.INTER_NEAREST)
+        big, small = (chase, "third-person chase camera"), (rgb, "drone FPV camera")
+        if self.swap:
+            big, small = small, big
+        panel(big[0], 10, 62, 800, 600, big[1] + "   [t] swap")
+        panel(small[0], 822, 62, 448, 336, small[1])
+        panel(dvis, 822, 410, 220, 165, "depth 64x48 (log)", cv2.INTER_NEAREST)
+        panel(nvis, 1050, 410, 220, 165, "net input 16x12", cv2.INTER_NEAREST)
+
         name, _, col = POLICIES[key]
-        put = lambda s, xy, sc=0.6, c=(235, 235, 235), th=1: cv2.putText(canvas, s, xy, cv2.FONT_HERSHEY_SIMPLEX, sc, c, th, cv2.LINE_AA)
-        put(f"policy {key}: {name}", (10, 28), 0.7, col, 2)
-        put("depth 64x48, log scale (near = bright)", (670, 34), 0.5)
-        put("network input 16x12 (3/d - 0.6)", (670, 294), 0.5)
-        hud = (f"t {t:4.1f}s  speed {spd:4.1f} m/s  target {course['speed']:.0f} m/s  to goal {dist:4.1f} m  "
-               f"density x{course['density']:.2f}  margin {self.margin:.2f}")
-        put(hud, (14, 64), 0.5, (255, 255, 255), 1)
+        put(f"policy {key}: {name}", (10, 28), 0.75, col, 2)
+        hud = (f"t {t:4.1f}s   speed {spd:4.1f} m/s   target {course['speed']:.0f} m/s   to goal {dist:5.1f} m   "
+               f"density x{course['density']:.2f}   margin {self.margin:.2f} m")
+        put(hud, (14, 52), 0.55, (255, 255, 255), 1)
+        put("policy sees only the depth image,", (822, 600), 0.45, (170, 170, 170))
+        put("velocity, goal direction and attitude", (822, 620), 0.45, (170, 170, 170))
         if wall_rate is not None:
-            put(f"sim/wall {wall_rate:.2f}x", (560, 512), 0.45, (180, 180, 180))
+            put(f"sim/wall speed {wall_rate:.2f}x", (822, 650), 0.45, (170, 170, 170))
         if outcome:
             colr = {"goal": (80, 220, 80), "crash": (60, 60, 255), "timeout": (0, 200, 255)}.get(outcome, (200, 200, 200))
-            put(outcome.upper(), (260, 300), 2.0, colr, 4)
+            (tw, _), _ = cv2.getTextSize(outcome.upper(), cv2.FONT_HERSHEY_SIMPLEX, 2.2, 5)
+            put(outcome.upper(), (410 - tw // 2, 380), 2.2, (0, 0, 0), 9)
+            put(outcome.upper(), (410 - tw // 2, 380), 2.2, colr, 5)
         if self.recording:
-            cv2.circle(canvas, (980, 18), 7, (0, 0, 255), -1)
+            cv2.circle(canvas, (self.W - 20, 22), 8, (0, 0, 255), -1)
+            put("REC", (self.W - 70, 28), 0.55, (0, 0, 255), 2)
         if banner:
             for i, line in enumerate(banner):
-                put(line, (14, 540 - 20 * (len(banner) - 1 - i)), 0.5, (200, 230, 255))
+                put(line, (14, self.H - 8 - 19 * (len(banner) - 1 - i)), 0.5, (200, 230, 255))
         return canvas
 
     def draw(self, *a, **kw):
@@ -394,7 +453,11 @@ class UI:
         k = poll_key(1)
         if k in (27, ord("q")):
             return True
-        if k != 255:
+        if k == ord("t"):        # view swap works mid-flight
+            self.swap = not self.swap
+        elif k == ord("v"):
+            self.toggle_record()
+        elif k != 255:
             self.pending_key = k
         return False
 
@@ -414,7 +477,7 @@ def poll_key(wait_ms):
 
 HELP = ["Type keys HERE (or in the terminal) - not in the AirSim window, where 1/2/3 toggle its camera insets.",
         "[SPACE] fly   [c] compare A vs B   [1/2/3] policy A0/A1/B   [+/-] speed   [ ] ] density",
-        "[m] margin 0.1-0.3   [n] new course   [v] record   [q] quit"]
+        "[t] swap chase/FPV view   [m] margin 0.1-0.3   [n] new course   [v] record   [q] quit   (window is resizable)"]
 
 
 def main():
@@ -479,7 +542,7 @@ def main():
     ui.margin = args.margin
     print("\n=== ECE780 AirSim demo ===\nControls: click the 'ECE780 policy view' window (always on top, top-right) or "
           "this terminal, then\n  SPACE fly | c compare A vs B | 1/2/3 policy | +/- speed | [ ] density | m margin | "
-          "n new course | v record | q quit\n(Keys typed into the AirSim window go to AirSim itself.)\n")
+          "t swap view | n new course | v record | q quit\n(Keys typed into the AirSim window go to AirSim itself.)\n")
     key, speed, density, seed = args.policy, args.speed, args.density, args.seed
     course = make_course(seed, speed, density, args.alt)
     spawn_course(c, course)
@@ -495,10 +558,15 @@ def main():
         dist = float(np.linalg.norm(ned2flu(Vector3r(*course["goal"])) - p))
         x = F.max_pool2d(torch.from_numpy(3 / np.clip(depth, 0.3, 24) - 0.6)[None, None], 4, 4)
         banner = list(last) + HELP
-        img = ui.compose(rgb, depth, x[0, 0].numpy(), key, {**course, "speed": speed, "density": density}, 0.0,
+        chase = flyer.chase_view(st)
+        img = ui.compose(chase, rgb, depth, x[0, 0].numpy(), key, {**course, "speed": speed, "density": density}, 0.0,
                          float(np.linalg.norm(ned2flu(k.linear_velocity))), dist, None, banner=banner)
+        ui.last_img = img
         cv2.imshow(ui.WIN, img)
         kk = poll_key(30)
+        if kk == ord("t"):
+            ui.swap = not ui.swap
+            continue
         if ui.pending_key is not None:
             kk, ui.pending_key = ui.pending_key, None
         if kk in (27, ord("q")):

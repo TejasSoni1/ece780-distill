@@ -11,7 +11,11 @@ pwsh demo\run_demo.ps1
 This does three things:
 1. Starts `Blocks.exe` with [airsim_settings.json](airsim_settings.json). The AirSim GUI is a chase camera, with the depth view in the bottom-left and the FPV camera in the bottom-right.
 2. Waits for the AirSim API.
-3. Opens the **policy view** window (always on top, top-right of the screen).
+3. Opens the **policy view** window (resizable, always on top, top-right of the screen). It shows:
+   - a third-person chase camera (an AirSim external camera that follows the drone, display only);
+   - the drone's FPV camera;
+   - the 64×48 depth image;
+   - the 16×12 network input.
 
 Add `-Autostart` to fly one A-vs-B comparison as soon as it opens.
 
@@ -26,6 +30,7 @@ The keys:
 | `]` / `[` | obstacle density ×1.25 / ×0.8 |
 | `SPACE` | fly the selected policy |
 | `c` | compare A0 vs B on the same course. Trails are drawn afterwards: A blue, B orange, A1 green. |
+| `t` | swap the big panel between the third-person chase camera and the drone's FPV camera (works mid-flight) |
 | `m` | cycle the policy's safety-margin input: 0.1 → 0.2 → 0.25 → 0.3 m (training range 0.1–0.3). AirSim's quad is larger than the training sim's assumed radius, so 0.3 may avoid clipping obstacles. |
 | `n` | new random course |
 | `v` | record the policy view to `demo/out/*.mp4` |
