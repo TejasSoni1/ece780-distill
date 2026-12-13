@@ -1,13 +1,45 @@
-# papers (copyrighted; keep local)
-*.pdf
-# python / tooling
+# Copyrighted third-party reference papers (keep local)
+2602.01266v1.pdf
+Bootstrapping Reinforcement Learning with Imitation for Vision-Based Agile Flight.pdf
+s42256-025-01048-0-1.pdf
+
+# Python / tooling
 __pycache__/
 *.pyc
 .pytest_cache/
 .venv*/
 venv*/
-# large sim binaries / downloads
+
+# Large binaries, slide decks (tracked as PDF instead), and raw video clips
 *.zip
+*.pptx
+*.mp4
 sim_envs/
-# demo recordings scratch
 demo/out/
+airsim_ntnu/out/
+results/airsim_ntnu/clips/
+checkpoints/ntnu/ICRA_vae.pth
+
+# Local machine notes & slide-automation helpers
+HANDOFF.md
+scripts/add_tejas_slides.ps1
+scripts/update_me744_slides.ps1
+airsim_ntnu/plot_me744_slides.py
+figs/me744/
+figs/ppt/
+
+# Intermediate LaTeX drafts, template docs, and build artifacts (keep report_ieee/group_report/FINAL/)
+report_ieee/group_report/report_current/
+report_ieee/group_report/ECE_780_Project_*/
+report_ieee/*_preview.*
+report_ieee/group_report_preview.pdf
+report_ieee/main.tex
+report_ieee/references.bib
+report_ieee/results_discussion_limitations.tex
+report_ieee/**/*.aux
+report_ieee/**/*.bbl
+report_ieee/**/*.blg
+report_ieee/**/*.log
+**/IEEEtran_HOWTO.pdf
+**/conference_101719.pdf
+report_ieee/**/fig1.png

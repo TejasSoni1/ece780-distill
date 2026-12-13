@@ -1,0 +1,306 @@
+[
+  {
+    "iter": 0,
+    "eval": {
+      "success": 0.207,
+      "crash": 0.5859,
+      "collision_free": 0.4141,
+      "nav_tv": 0.7137,
+      "l_obs": 0.6052
+    }
+  },
+  {
+    "iter": 25,
+    "train": {
+      "loss": 0.9802724719047546,
+      "l_obs": 0.014619666151702404,
+      "l_goal": 0.5459352731704712,
+      "l_smooth": 0.02238631434738636,
+      "success": 0.46875,
+      "crash": 0.265625,
+      "collision_free": 0.734375,
+      "nav_tv": 0.2976
+    },
+    "eval": {
+      "success": 0.5273,
+      "crash": 0.3203,
+      "collision_free": 0.6797,
+      "nav_tv": 0.3125,
+      "l_obs": 0.0221
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 50,
+    "train": {
+      "loss": 1.3241708278656006,
+      "l_obs": 0.05268103629350662,
+      "l_goal": 0.5639601349830627,
+      "l_smooth": 0.01902550458908081,
+      "success": 0.15625,
+      "crash": 0.640625,
+      "collision_free": 0.359375,
+      "nav_tv": 0.2579
+    },
+    "eval": {
+      "success": 0.2539,
+      "crash": 0.6562,
+      "collision_free": 0.3438,
+      "nav_tv": 0.2846,
+      "l_obs": 0.0428
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 75,
+    "train": {
+      "loss": 0.9083844423294067,
+      "l_obs": 0.02057243511080742,
+      "l_goal": 0.4755304157733917,
+      "l_smooth": 0.01083544921129942,
+      "success": 0.578125,
+      "crash": 0.3125,
+      "collision_free": 0.6875,
+      "nav_tv": 0.2289
+    },
+    "eval": {
+      "success": 0.668,
+      "crash": 0.3008,
+      "collision_free": 0.6992,
+      "nav_tv": 0.2305,
+      "l_obs": 0.0173
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 100,
+    "train": {
+      "loss": 0.7831806540489197,
+      "l_obs": 0.015351718291640282,
+      "l_goal": 0.4252268075942993,
+      "l_smooth": 0.009334610775113106,
+      "success": 0.6875,
+      "crash": 0.28125,
+      "collision_free": 0.71875,
+      "nav_tv": 0.2223
+    },
+    "eval": {
+      "success": 0.6914,
+      "crash": 0.2969,
+      "collision_free": 0.7031,
+      "nav_tv": 0.2699,
+      "l_obs": 0.0156
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 125,
+    "train": {
+      "loss": 0.8845974802970886,
+      "l_obs": 0.01610204391181469,
+      "l_goal": 0.4837323725223541,
+      "l_smooth": 0.01048425491899252,
+      "success": 0.59375,
+      "crash": 0.265625,
+      "collision_free": 0.734375,
+      "nav_tv": 0.201
+    },
+    "eval": {
+      "success": 0.6797,
+      "crash": 0.3125,
+      "collision_free": 0.6875,
+      "nav_tv": 0.2741,
+      "l_obs": 0.0159
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 150,
+    "train": {
+      "loss": 0.738442599773407,
+      "l_obs": 0.009726402349770069,
+      "l_goal": 0.42622703313827515,
+      "l_smooth": 0.006695204880088568,
+      "success": 0.78125,
+      "crash": 0.203125,
+      "collision_free": 0.796875,
+      "nav_tv": 0.1917
+    },
+    "eval": {
+      "success": 0.7383,
+      "crash": 0.2617,
+      "collision_free": 0.7383,
+      "nav_tv": 0.2683,
+      "l_obs": 0.0121
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 175,
+    "train": {
+      "loss": 0.774562418460846,
+      "l_obs": 0.013853443786501884,
+      "l_goal": 0.42874395847320557,
+      "l_smooth": 0.006537259556353092,
+      "success": 0.75,
+      "crash": 0.21875,
+      "collision_free": 0.78125,
+      "nav_tv": 0.1829
+    },
+    "eval": {
+      "success": 0.8047,
+      "crash": 0.1953,
+      "collision_free": 0.8047,
+      "nav_tv": 0.2576,
+      "l_obs": 0.0112
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 200,
+    "train": {
+      "loss": 0.7336180806159973,
+      "l_obs": 0.011067422106862068,
+      "l_goal": 0.4192125201225281,
+      "l_smooth": 0.0038974564522504807,
+      "success": 0.8125,
+      "crash": 0.171875,
+      "collision_free": 0.828125,
+      "nav_tv": 0.1713
+    },
+    "eval": {
+      "success": 0.8047,
+      "crash": 0.1914,
+      "collision_free": 0.8086,
+      "nav_tv": 0.2598,
+      "l_obs": 0.0132
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 225,
+    "train": {
+      "loss": 0.8093167543411255,
+      "l_obs": 0.016948990523815155,
+      "l_goal": 0.4350384771823883,
+      "l_smooth": 0.00809398666024208,
+      "success": 0.703125,
+      "crash": 0.296875,
+      "collision_free": 0.703125,
+      "nav_tv": 0.1859
+    },
+    "eval": {
+      "success": 0.793,
+      "crash": 0.207,
+      "collision_free": 0.793,
+      "nav_tv": 0.2697,
+      "l_obs": 0.0117
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 250,
+    "train": {
+      "loss": 0.8196722269058228,
+      "l_obs": 0.01726628467440605,
+      "l_goal": 0.44014522433280945,
+      "l_smooth": 0.007274134550243616,
+      "success": 0.796875,
+      "crash": 0.203125,
+      "collision_free": 0.796875,
+      "nav_tv": 0.1836
+    },
+    "eval": {
+      "success": 0.7969,
+      "crash": 0.2031,
+      "collision_free": 0.7969,
+      "nav_tv": 0.2664,
+      "l_obs": 0.0106
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 275,
+    "train": {
+      "loss": 0.6895345449447632,
+      "l_obs": 0.01139728631824255,
+      "l_goal": 0.3868120610713959,
+      "l_smooth": 0.006399119738489389,
+      "success": 0.796875,
+      "crash": 0.171875,
+      "collision_free": 0.828125,
+      "nav_tv": 0.2177
+    },
+    "eval": {
+      "success": 0.8203,
+      "crash": 0.1797,
+      "collision_free": 0.8203,
+      "nav_tv": 0.2651,
+      "l_obs": 0.0105
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 300,
+    "train": {
+      "loss": 0.720849335193634,
+      "l_obs": 0.009486441500484943,
+      "l_goal": 0.4178597033023834,
+      "l_smooth": 0.0057870917953550816,
+      "success": 0.828125,
+      "crash": 0.140625,
+      "collision_free": 0.859375,
+      "nav_tv": 0.1919
+    },
+    "eval": {
+      "success": 0.8164,
+      "crash": 0.1836,
+      "collision_free": 0.8164,
+      "nav_tv": 0.2643,
+      "l_obs": 0.0101
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 325,
+    "train": {
+      "loss": 0.6908708810806274,
+      "l_obs": 0.01220789086073637,
+      "l_goal": 0.38361856341362,
+      "l_smooth": 0.005413159728050232,
+      "success": 0.828125,
+      "crash": 0.15625,
+      "collision_free": 0.84375,
+      "nav_tv": 0.2133
+    },
+    "eval": {
+      "success": 0.8008,
+      "crash": 0.1992,
+      "collision_free": 0.8008,
+      "nav_tv": 0.2665,
+      "l_obs": 0.0114
+    },
+    "film_w_norm": 0.0
+  },
+  {
+    "iter": 350,
+    "train": {
+      "loss": 0.6930328011512756,
+      "l_obs": 0.009681972675025463,
+      "l_goal": 0.4009029269218445,
+      "l_smooth": 0.0036814555060118437,
+      "success": 0.890625,
+      "crash": 0.09375,
+      "collision_free": 0.90625,
+      "nav_tv": 0.1788
+    },
+    "eval": {
+      "success": 0.793,
+      "crash": 0.207,
+      "collision_free": 0.793,
+      "nav_tv": 0.2649,
+      "l_obs": 0.0114
+    },
+    "film_w_norm": 0.0
+  }
+]

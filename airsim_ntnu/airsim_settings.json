@@ -1,0 +1,49 @@
+{
+  "SeeDocsAt": "https://github.com/Microsoft/AirSim/blob/main/docs/settings.md",
+  "SettingsVersion": 1.2,
+  "SimMode": "Multirotor",
+  "ClockSpeed": 1.0,
+  "ViewMode": "SpringArmChase",
+  "LogMessagesVisible": false,
+  "ApiServerPort": 41451,
+  "LocalHostIp": "127.0.0.1",
+  "CameraDefaults": {
+    "CaptureSettings": [
+      { "ImageType": 0, "Width": 480, "Height": 270, "FOV_Degrees": 87 },
+      { "ImageType": 1, "Width": 240, "Height": 135, "FOV_Degrees": 87 },
+      { "ImageType": 3, "Width": 240, "Height": 135, "FOV_Degrees": 87 }
+    ]
+  },
+  "Vehicles": {
+    "drone": {
+      "VehicleType": "SimpleFlight",
+      "DefaultVehicleState": "Armed",
+      "Cameras": {
+        "active_cam": {
+          "X": 0.60, "Y": 0.0, "Z": 0.0,
+          "Pitch": 0, "Roll": 0, "Yaw": 0
+        }
+      },
+      "X": 0, "Y": 0, "Z": 0, "Yaw": 0
+    }
+  },
+  "ExternalCameras": {
+    "chase": {
+      "X": 96, "Y": 0, "Z": -2.5, "Pitch": -12, "Roll": 0, "Yaw": 0,
+      "CaptureSettings": [
+        { "ImageType": 0, "Width": 960, "Height": 540, "FOV_Degrees": 80 }
+      ]
+    },
+    "overview": {
+      "X": 100, "Y": 0, "Z": -4.5, "Pitch": -65, "Roll": 0, "Yaw": 0,
+      "CaptureSettings": [
+        { "ImageType": 0, "Width": 640, "Height": 480, "FOV_Degrees": 95 }
+      ]
+    }
+  },
+  "SubWindows": [
+    { "WindowID": 0, "CameraName": "active_cam", "ImageType": 3, "VehicleName": "drone", "Visible": true },
+    { "WindowID": 1, "CameraName": "active_cam", "ImageType": 0, "VehicleName": "drone", "Visible": false },
+    { "WindowID": 2, "CameraName": "active_cam", "ImageType": 0, "VehicleName": "drone", "Visible": true }
+  ]
+}

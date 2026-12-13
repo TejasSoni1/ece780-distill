@@ -1,0 +1,60 @@
+{
+  "cpu_threads": 1,
+  "batch_size": 1,
+  "teacher": {
+    "params_total": 2396397,
+    "params_dce_encoder": 2123840,
+    "params_policy_breakdown": {
+      "grid_encoder": 72992,
+      "mlp": 173760,
+      "gru": 24960,
+      "action_head": 780,
+      "critic": 65
+    },
+    "macs_nn_total": 382189944,
+    "latency_ms": {
+      "dce_encoder": {
+        "median": 7.188,
+        "p95": 7.64
+      },
+      "grid_encoder_3d": {
+        "median": 2.939
+      },
+      "mlp_gru_head": {
+        "median": 0.087
+      },
+      "policy_total": {
+        "median": 3.352,
+        "p95": 3.446
+      },
+      "mapping_fast_51x8k": {
+        "median": 25.103,
+        "p95": 25.745
+      },
+      "mapping_exact_101x32k": {
+        "median": 190.047,
+        "p95": 192.526
+      },
+      "end_to_end_nn_only": 10.54,
+      "end_to_end_with_fast_map": 35.643,
+      "end_to_end_with_exact_map": 200.587
+    }
+  },
+  "student_dagger_r4": {
+    "params_total": 515302,
+    "macs_total": 1459584,
+    "latency_ms": {
+      "end_to_end": {
+        "median": 0.53,
+        "p95": 0.6
+      }
+    }
+  },
+  "ratios_teacher_over_student": {
+    "params": 4.65,
+    "macs": 261.8,
+    "latency_nn_only": 19.9,
+    "latency_with_fast_map": 67.3,
+    "latency_with_exact_map": 378.5
+  }
+}
