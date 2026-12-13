@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Zero-token health watchdog for the Stage 0 overnight queue. Runs inside WSL in tmux session 'watchdog':
-#   tmux new -d -s watchdog 'bash /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/watchdog.sh'
+#   tmux new -d -s watchdog 'bash scripts/watchdog.sh'
 # Every PERIOD s: appends one health line to runs/health.log. Problems go to runs/ALERTS.log (and health.log):
 #   - training process alive but metrics.csv not updated for STALL s  -> kill it (queue retries + auto-resumes)
 #   - no training process and no stage0 tmux session, queue not finished -> relaunch the queue (resumes)
 #   - a launch attempt exited non-zero, a NAN marker appeared, nvidia-smi failed
 # Exits (writing QUEUE_DONE to ALERTS.log) when the queue finishes.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUNS=$HOME/ece780/runs
-QUEUE=/mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/overnight_queue.sh
+QUEUE="$SCRIPT_DIR/overnight_queue.sh"
 LOG=$RUNS/health.log
 ALERTS=$RUNS/ALERTS.log
 PERIOD=${PERIOD:-300}

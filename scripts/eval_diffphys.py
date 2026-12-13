@@ -9,7 +9,7 @@ broken down by the world's commanded max speed (3-13 m/s with --speed_mtp 4).
 Also writes a top-down trajectory figure (A vs B in the same worlds) and a depth-input strip.
 
 Run in WSL, env `diffphys`:
-    python /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/eval_diffphys.py
+    python scripts/eval_diffphys.py
 """
 import argparse
 import json

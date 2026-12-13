@@ -39,18 +39,18 @@ wsl -d Ubuntu-24.04 -- tmux ls
 ```
 **Plot A vs B** (with the paper's −5.15 / −5.92 lines). Output goes to `figs/stage0_reward_curves.png`:
 ```powershell
-wsl -d Ubuntu-24.04 -- /home/base/miniconda3/envs/diffphys/bin/python /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/plot_curves.py
+wsl -d Ubuntu-24.04 -- python scripts/plot_curves.py
 ```
 **TensorBoard:**
 ```powershell
-wsl -d Ubuntu-24.04 -- /home/base/miniconda3/envs/diffphys/bin/tensorboard --logdir /home/base/ece780/runs --bind_all
+wsl -d Ubuntu-24.04 -- tensorboard --logdir ~/ece780/runs --bind_all
 ```
 **After a reboot:** re-run the queue. Finished runs are skipped and unfinished ones resume from `ckpt/last.pth` (≤ 1000 it lost). Then restart the watchdog.
 ```powershell
-wsl -d Ubuntu-24.04 -- tmux new -d -s stage0 "bash /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/overnight_queue.sh 2>&1 | tee -a /home/base/ece780/runs/queue.log"
+wsl -d Ubuntu-24.04 -- tmux new -d -s stage0 "bash scripts/overnight_queue.sh 2>&1 | tee -a ~/ece780/runs/queue.log"
 ```
 ```powershell
-wsl -d Ubuntu-24.04 -- tmux new -d -s watchdog "bash /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/watchdog.sh"
+wsl -d Ubuntu-24.04 -- tmux new -d -s watchdog "bash scripts/watchdog.sh"
 ```
 
 Health at 21:14: A_seed0 at iteration 4.3k, loss ≈ 3.0, train success ≈ 0.90, 3.6–3.8 it/s, GPU 45%, 5.7 GB used (≈ 4.9 GB of that is Windows/display). You closed processes around then, and the run was **not** affected: same PID, still on attempt 1, checkpoints current.

@@ -1,0 +1,161 @@
+\begin{figure*}[t]
+\centering
+\newsavebox{\StudentPolicyDepthThumbnail}
+\sbox{\StudentPolicyDepthThumbnail}{%
+\begin{tikzpicture}[x=1.15mm,y=-1.15mm]
+    % Cell colors sampled from the supplied 12-by-16 policy-input heatmap.
+    % The final % keeps a space from becoming part of the last row item.
+    \foreach \depthrow [count=\rowindex from 0] in {
+        {FF9265,FE7F63,F56C6D,F16771,FFB379,FEB67A,FEB177,FF8961,FF8961,8B368E,EC6671,F96F69,C15086,C45087,B84A8A,D7567F},
+        {FF9265,FE7F63,F56C6D,DF5B7A,B64989,742B8C,FEA86F,FC7666,4C1B82,EB6474,FA706A,FA706A,B0488B,8B368E,B84A8A,D7567F},
+        {FF9265,FE7F63,F56C6D,DF5B7A,B84A8A,AE498B,8F398C,481A80,491B81,F46B6E,F97367,FA706A,581D8A,8B368E,B84A8A,D7567F},
+        {FF9265,FF8062,F56C6D,DF5B7A,BE4B89,B74A8A,D9587C,D7567F,A0408C,491B81,E86174,F06670,551E87,FE7F63,FF7C64,D7567F},
+        {FF9265,FF8062,F56C6D,DF5B7A,B64989,AD478A,9E3F8C,401978,44187E,481A80,E86174,F1686D,F66E6A,FF7C64,FF7C66,FF7C64},
+        {FF9265,FF8062,F56C6D,DF5B7A,B64989,782C8F,391875,3E1A78,41187A,481A80,491B81,4F1C83,511C85,8B368E,B84A8A,D7567F},
+        {FF9265,FF8062,F56C6D,DF5B7A,B64989,782C8F,39196F,EC6671,F1686D,D25481,E45E79,4C1B82,4F1C83,8B368E,B84A8A,FF7C64},
+        {FF9265,FF8062,F66E6A,DF5B7A,B84A8A,B0488B,B2478B,DA597C,F56C6D,F96F69,E86174,EC6671,F46B6E,F46B6E,BE4B89,FE7964},
+        {FFB278,FF8062,F66E6A,F1686D,F1686D,F46B6E,F46B6E,F46B6E,F46B6E,F56C6D,F46B6C,F46B6C,FB7468,FF7C66,FB7468,F66E6A},
+        {FFBA7E,FF8863,FF8863,FF8863,FF8961,FF8961,FF8961,FF8961,FF8B62,FF8B62,FF8B62,FF8B62,FF8D63,FF8D63,FF8D63,FF8D63},
+        {FFBA7E,FF9F6B,FF9F6B,FF9F6B,FF9F6B,FFA16A,FFA16A,FFA16A,FFA16A,FFA16A,FFA16A,FFA26D,FFA26D,FFA26D,FFA26D,FFA26D},
+        {FEAF75,FEAF75,FEAF75,FEAF75,FEB177,FEB177,FEB177,FEB177,FEB177,FEB177,FEB177,FEB177,FFB278,FFB278,FFB278,FFB278}%
+    } {
+        \foreach \depthrgb [count=\colindex from 0] in \depthrow {
+            \definecolor{studentdepthcell}{HTML}{\depthrgb}
+            \fill[studentdepthcell]
+                (\colindex,\rowindex) rectangle ++(1,1);
+        }
+    }
+    \draw[black!60,line width=0.35pt] (0,0) rectangle (16,12);
+\end{tikzpicture}%
+}
+\resizebox{0.84\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\normalsize,
+    >=Latex,
+    node distance=9mm,
+    arrow/.style={-{Latex[length=2.5mm]}, line width=1pt, draw=black!75},
+    bypass/.style={arrow,dashed,rounded corners=1mm},
+    condition/.style={-{Latex[length=2.2mm]}, dotted,
+        line width=0.9pt, draw=orange!70!black},
+    input/.style={draw=blue!65!black, fill=blue!7, rounded corners=2pt,
+        line width=1pt, align=center, minimum height=17mm, text width=31mm},
+    process/.style={draw=black!55, fill=black!3, rounded corners=2pt,
+        line width=1pt, align=center, minimum height=17mm, text width=29mm},
+    film/.style={draw=orange!75!black, fill=orange!10, rounded corners=2pt,
+        line width=1.1pt, align=center, minimum height=17mm, text width=31mm},
+    recurrent/.style={draw=yellow!55!black, fill=yellow!16, rounded corners=2pt,
+        line width=1.1pt, align=center, minimum height=17mm, text width=30mm},
+    plus/.style={circle, draw=black!65, fill=white, line width=1pt,
+        minimum size=8mm, inner sep=0pt, font=\Large\bfseries},
+    activation/.style={draw=black!55, fill=black!3, rounded corners=2pt,
+        line width=1pt, minimum size=7mm, inner sep=0pt},
+    annotation/.style={font=\small, align=center, text=black!70}
+]
+
+% Main depth-to-action path
+\node[input] (depth) {
+    \textbf{Depth image} $\mathbf{D}_t$\\[1mm]
+    \usebox{\StudentPolicyDepthThumbnail}\\[0.8mm]
+    \scriptsize $12\!\times\!16$ max-pooled
+};
+
+\node[process, right=of depth] (cnn) {
+    \textbf{CNN depth encoder}\\[0.6mm]
+    192-D feature
+};
+
+\node[film, right=of cnn] (film) {
+    \textbf{FiLM student}\\[0.6mm]
+    Camera-angle FiLM
+};
+
+\node[plus, right=11mm of film] (add) {$+$};
+\node[activation, right=4mm of add] (activation) {$\phi$};
+
+\node[recurrent, right=9mm of activation] (gru) {
+    \textbf{GRU}\\[0.6mm]
+    192 hidden units
+};
+
+\node[process, right=of gru] (head) {
+    \textbf{Action head}\\[0.6mm]
+    6 outputs
+};
+
+% Quadrotor and gimbal at the command output.
+\coordinate[right=19mm of head] (drone);
+\begin{scope}[shift={(drone)},x=1mm,y=1mm,
+              draw=violet!65!black,line cap=round,line join=round]
+    \foreach \rotorx in {-7,7} {
+        \foreach \rotory in {-5.2,5.2} {
+            \draw[line width=1.4pt] (0,0) -- (\rotorx,\rotory);
+            \begin{scope}[shift={(\rotorx,\rotory)}]
+                \draw[fill=violet!8,line width=0.85pt]
+                    (0,0) circle[radius=2.4mm];
+                \draw[line width=1pt] (-1.25,-0.65) -- (1.25,0.65);
+                \fill[violet!65!black] (0,0) circle[radius=0.45mm];
+            \end{scope}
+        }
+    }
+    \draw[fill=violet!20,rounded corners=1mm,line width=1pt]
+        (-3.3,-2.8) rectangle (3.3,2.8);
+    \draw[fill=violet!8,rounded corners=0.55mm,line width=0.85pt]
+        (-1.8,-4.4) rectangle (1.8,-2.1);
+    \fill[violet!65!black] (0,-3.25) circle[radius=0.65mm];
+\end{scope}
+\node[annotation,font=\small,below=9.5mm of drone] {
+    Velocity, yaw rate\\and gimbal angles
+};
+
+% State branch
+\node[input, below=18mm of cnn] (state) {
+    \textbf{Drone state} $\mathbf{s}_t$\\[0.6mm]
+    12 values
+};
+
+\node[process, right=of state] (stateproj) {
+    \textbf{State projection}\\[0.6mm]
+    $W_s\mathbf{s}_t$ (192-D)
+};
+
+% The two visual routes rejoin before state fusion.
+\coordinate (visualfork) at ($(cnn.east)!0.5!(film.west)$);
+\coordinate (visualmerge) at ($(film.east)!0.5!(add.west)$);
+\coordinate (bypassheight) at ($(film.north)+(0,7mm)$);
+\draw[bypass]
+    (visualfork) -- (visualfork |- bypassheight)
+    -- node[above=0.8mm, annotation] {\textbf{Base student}}
+       (visualmerge |- bypassheight) -- (visualmerge);
+
+% Connections
+\draw[arrow] (depth) -- (cnn);
+\draw[arrow] (cnn) -- (film);
+\draw[arrow] (film) -- (add);
+\fill[black!75] (visualfork) circle[radius=0.65mm];
+\fill[black!75] (visualmerge) circle[radius=0.65mm];
+\draw[arrow] (state) -- (stateproj);
+\draw[arrow] (stateproj.east) -| (add.south);
+\draw[condition] (state.north) -- ++(0,7mm) -|
+    node[pos=0.72, below, annotation] {camera pitch and yaw} (film.south);
+\draw[arrow] (add) -- (activation);
+\draw[arrow] (activation) -- node[below=0.8mm, annotation] {$\mathbf{z}_t$} (gru);
+\draw[arrow] (gru) -- node[below=0.8mm, annotation] {$\mathbf{h}_t$} (head);
+\draw[arrow] (head.east) -- node[above=0.8mm, annotation] {$\mathbf{a}_t$}
+    ($(drone)+(-3.8mm,0)$);
+
+% Route the hidden state from right to left above the GRU.
+\coordinate (memoryout) at ($(gru.east)+(0,3mm)$);
+\coordinate (memoryin) at ($(gru.west)+(0,3mm)$);
+\coordinate (memorytop) at ($(gru.north)+(0,5mm)$);
+\coordinate (memoryright) at ($(memoryout)+(3.5mm,0)$);
+\coordinate (memoryleft) at ($(memoryin)+(-3.5mm,0)$);
+\draw[arrow, rounded corners=0.8mm]
+    (memoryout) -- (memoryright) -- (memoryright |- memorytop)
+    -- node[above=0.8mm, annotation] {Hidden state $\mathbf{h}_{t-1}$}
+       (memoryleft |- memorytop) -- (memoryleft) -- (memoryin);
+
+\end{tikzpicture}%
+}
+\caption{Base and FiLM student policy architectures. The base student (515,302 parameters) takes the dashed bypass; FiLM+DP v1 and v2 (515,878 parameters) modulate visual features by camera pitch and yaw before adding the projected state and applying the LeakyReLU activation $\phi$.}
+\label{fig:student-policy-architecture}
+\end{figure*}

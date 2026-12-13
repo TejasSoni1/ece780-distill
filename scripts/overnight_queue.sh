@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Stage 0 overnight queue (sequential: measured 2 concurrent runs drop each from ~3.8 to ~2.15 it/s).
 # Safe to re-run after a crash/reboot: finished runs (DONE/NAN) are skipped, unfinished ones auto-resume.
-#   tmux new -d -s stage0 'bash /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/overnight_queue.sh'
-S=/mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/launch_run.sh
+#   tmux new -d -s stage0 'bash scripts/overnight_queue.sh'
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+S="$SCRIPT_DIR/launch_run.sh"
 CFG=configs/single_agent.args   # master's single-agent config, unmodified
 
 # Run A: reference Diff+GRU, default config (grad_decay 0.4 -> alpha=0.92/s), full paper budget 50k it = 4.8e8 sim steps

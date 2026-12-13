@@ -4,7 +4,7 @@
 Reads <run_dir>/metrics.csv written by our patched main_cuda.py (one row per 25 iterations).
 
 Usage (inside WSL, env `diffphys`):
-    python /mnt/c/Users/tejas/dev/Waterloo/ECE780/scripts/plot_curves.py            # auto: ~/ece780/runs/*
+    python scripts/plot_curves.py            # auto: ~/ece780/runs/*
     python plot_curves.py --runs ~/ece780/runs/A_seed0 ~/ece780/runs/B_noDecay_seed0 --out curves.png
 
 Caveat: the logged loss is the *code's* total loss (paper's 4 terms with the code's coefficients, plus

@@ -1,0 +1,304 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Visuomotor Policy Distillation for Resource-Constrained Autonomous Drone Navigation}
+
+\author{\IEEEauthorblockN{Eduardo Stecca Ortenblad}
+\IEEEauthorblockA{\textit{University of Waterloo} \\
+esteccao@uwaterloo.ca}
+\and
+\IEEEauthorblockN{Tejas Soni}
+\IEEEauthorblockA{\textit{University of Waterloo} \\
+t6soni@uwaterloo.ca}
+\and
+\IEEEauthorblockN{Andy Feng}
+\IEEEauthorblockA{\textit{University of Waterloo} \\
+a24feng@uwaterloo.ca}
+}
+
+\maketitle
+
+\begin{abstract}
+Active-perception reinforcement learning enables quadrotors to steer both the vehicle and an actuated depth camera through cluttered environments, but existing policies rely on heavy depth autoencoders and online 3D occupancy mapping that require embedded GPUs. We distill a pretrained 2.40M-parameter active-perception teacher into a map-free 516k-parameter student built from a 12x16 max-pooled depth encoder, a 192-unit GRU, and camera-angle FiLM conditioning. Trained via four rounds of DAgger in Aerial Gym and fine-tuned for 10 minutes in a differentiable PyTorch flight simulator with learned clutter braking, the student reduces single-thread CPU latency by 358x (from 200.6 ms to 0.56 ms per 10 Hz step), well within the budget of a \$21 CPU-only Mango Pi. Across 85 paired zero-shot AirSim flights spanning eight stress regimes, our fine-tuned students achieve 77.6\% aggregate success, retaining 97\% of the teacher's 80.0\% while surpassing it in open-sky flight (90\% vs.\ 60\%), at 2.0 m/s (100\% vs.\ 80\%), and on command smoothness (3 to 3.7x lower jitter). Controlled ablations isolate the roles of recurrent memory, active gimbal control, 3x3 median depth filtering, and learned clutter braking.
+\end{abstract}
+
+\section{Introduction}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.84\textwidth]{figs/approach.pdf}
+\vspace{-2mm}
+\caption{Overview of our distillation approach. (a)~The active-perception teacher of \cite{malczyk_reinforcement_2026} encodes depth with a frozen depth encoder (DCE) and a 3D local occupancy grid with a 3D CNN before fusing them with state and camera angles in an MLP and GRU. (b)~The CPU-only Mango Pi hardware platform of \cite{Zhang2025}. Panels reproduced from \cite{malczyk_reinforcement_2026} and \cite{Zhang2025}. We distill (a) into a compact architecture targeting (b), then fine-tune it via differentiable physics.}
+\label{fig:approach}
+\vspace{-3mm}
+\end{figure*}
+
+Quadrotor drones are increasingly used for search and rescue, infrastructure inspection, security, and agriculture in cluttered indoor spaces, forests, and urban centers that are dangerous or inaccessible to humans \cite{loquercio_learning_2021, Zhang2025, malczyk_reinforcement_2026}. Today, most such deployments rely on expert human pilots, who require years of training \cite{loquercio_learning_2021}, and many operate in GPS-denied environments \cite{chang_review_2023}. Autonomous drones must therefore perceive their surroundings and compute control commands using only onboard sensing and compute \cite{loquercio_learning_2021}.
+
+Quadrotors span platforms carrying embedded GPUs such as the NVIDIA Jetson Orin NX \cite{malczyk_reinforcement_2026} down to sub-30~g micro-drones limited to 192~kB of RAM on a single microcontroller \cite{8046794}. Strict size, weight, power, and cost budgets limit onboard compute even on larger drones, making low-memory, low-latency algorithms essential on CPU-only platforms such as \cite{8046794} and \cite{Zhang2025}.
+
+End-to-end machine learning policies have shown strong results for computationally efficient autonomous drone navigation \cite{loquercio_learning_2021, Zhang2025, bianco_learning_2026}. These policies generate control commands directly from camera pixels and onboard proprioceptive sensors, rather than splitting navigation into separate mapping, planning, and control stages. Removing that pipeline avoids cumulative latency and cascading errors between modules \cite{loquercio_learning_2021, Zhang2025, xing_bootstrapping_2024}, allowing end-to-end policies to outperform classical stacks on fully onboard agile flight \cite{loquercio_learning_2021, Zhang2025}.
+
+Several training paradigms have proven effective for end-to-end flight policies. Imitation learning (IL) from a privileged expert removes the need for human demonstrations during behavioral cloning (BC) \cite{loquercio_learning_2021, kaufmann2020RSS}. Reinforcement learning (RL) instead learns directly from a reward signal \cite{malczyk_reinforcement_2026}, and can be combined with IL to improve sample efficiency \cite{xing_bootstrapping_2024}. More recently, differentiable physics has enabled policies to train with analytical gradients through vehicle dynamics, sharply reducing training time \cite{Zhang2025, heeg_learning_2025, bianco_learning_2026}. Together, these approaches have enabled agile flight \cite{loquercio_learning_2021, Zhang2025, xing_bootstrapping_2024}, acrobatics \cite{kaufmann2020RSS}, dynamic narrow-gap traversal \cite{bianco_learning_2026}, and active-perception navigation \cite{malczyk_reinforcement_2026}.
+
+We focus on active-perception navigation, where a drone purposefully decides where to look as it flies toward a goal \cite{revisit_active_perception, malczyk_reinforcement_2026}. Malczyk \emph{et al.}~\cite{malczyk_reinforcement_2026} combine active perception with RL to build a safer policy that explores while navigating, but their 2.4M-parameter network and online 3D occupancy map require a 16~GB NVIDIA Jetson Orin NX. At the opposite extreme, Zhang \emph{et al.}~\cite{Zhang2025} deploy an agile vision-based policy on a \$21 CPU-only Mango Pi, but keep yaw and camera orientation fixed toward the goal, preventing active exploration. This raises the question of whether active-perception navigation from \cite{malczyk_reinforcement_2026} can be retained in a model as compact as \cite{Zhang2025}. Following the two-stage paradigm of \cite{xing_bootstrapping_2024}, we use IL to distill the policy of \cite{malczyk_reinforcement_2026} into the compact architecture of \cite{Zhang2025} (Fig.~\ref{fig:approach}), and then fine-tune it through differentiable physics.
+
+\subsection{Contributions}
+
+\begin{itemize}
+    \item \textbf{Compact active-perception policy:} We distill a 2.40M-parameter RL teacher with 3D mapping into a map-free 516k-parameter CNN--GRU student with FiLM camera conditioning, cutting single-thread CPU latency by $358\times$ ($200.6$ to $0.56\text{ ms}$ at $10\text{ Hz}$) to fit CPU-only boards like the Mango Pi.
+    \item \textbf{Zero-shot sim-to-sim transfer:} Trained in Aerial Gym and fine-tuned in a PyTorch surrogate with no AirSim data, our students reach $77.6\%$ success across $85$ paired AirSim flights ($97\%$ of the teacher's $80.0\%$), beating it outdoors ($90\%$ vs.\ $60\%$), at $2.0\text{ m/s}$ ($100\%$ vs.\ $80\%$), and on smoothness ($3$--$3.7\times$ lower jitter).
+    \item \textbf{Ablations and failure analysis:} Single-component ablations isolate GRU memory, active gimbal control, $3{\times}3$ median filtering, and learned clutter braking, quantifying the speed--caution tradeoff and limits in extreme clutter and dynamic scenes.
+\end{itemize}
+
+\section{Related Work}
+
+Loquercio \emph{et al.}~\cite{loquercio_learning_2021} trained an end-to-end policy entirely in simulation to fly a quadrotor at high speeds through unseen cluttered environments, using IL with a privileged sampling-based expert and dataset aggregation (DAgger) \cite{ross_dagger_2011}. However, a student trained purely through IL is limited by the quality of its expert and cannot surpass the performance of the demonstrations it learns from \cite{xing_bootstrapping_2024, Zhang2025}. Xing \emph{et al.}~\cite{xing_bootstrapping_2024} address this by first training a privileged teacher with RL, distilling it into a vision-based student via IL, and finally fine-tuning the student with RL, outperforming policies trained with IL alone. Our work takes inspiration from this approach. However, instead of training our own teacher, we distill the pretrained active perception policy of \cite{malczyk_reinforcement_2026}, and instead of fine-tuning the student with RL, we fine-tune via differentiable physics.
+
+Zhang \emph{et al.}~\cite{Zhang2025} train an end-to-end vision-based navigation policy with differentiable physics. This allows them to backpropagate loss gradients through the simple point-mass model of their system's dynamics. Their policy is remarkably compact, receiving as input only a depth image inverted and max-pooled to $12\times16$ pixels, a target velocity, current vehicle attitude, and current vehicle velocity. This allows the policy to run on a \$21 CPU-only Mango Pi with 1~GB of RAM (Fig.~\ref{fig:approach}b), while navigating real-world environments at speeds of up to 20~m/s. Together with \cite{heeg_learning_2025}, \cite{Zhang2025} shows that differentiable physics is a very efficient framework for training quadrotor platforms for autonomous flight. However, their solution always maintains the yaw of the drone fixed towards the direction of the target destination, and given the rigidly mounted camera, their policy cannot choose where to look. This has been noted by the authors as a limitation for navigation where yawing is required \cite{Zhang2025}.
+
+Malczyk \emph{et al.}~\cite{malczyk_reinforcement_2026} address this limitation by training an active perception policy with RL that jointly commands the drone's velocity and yaw rate, and the pitch and yaw of an actuated camera. In addition to the robot state and a latent embedding of the current $270\times480$ depth image, the policy also receives as input an ego-centric $21\times21\times21$ occupancy grid (Fig.~\ref{fig:approach}a), which is built online and allows the policy to account for obstacles that have left the camera's field of view. This is combined with a reward term that encourages the discovery of previously unobserved voxels. However, encoding a high-resolution depth image and maintaining the occupancy grid are both computationally expensive tasks. The policy has approximately 2.4M parameters in its released implementation and was deployed on an NVIDIA Jetson Orin NX \cite{malczyk_reinforcement_2026}. As such, it far surpasses the computational budget of the \$21 Mango Pi platform targeted by \cite{Zhang2025}.
+
+\section{Methodology}
+
+We train a compact recurrent student to imitate the flight and camera commands of an active-perception teacher. We then fine-tune the student using differentiable physics to reduce command oscillation
+and improve navigation in cluttered environments.
+\subsection{Policy Implementation}
+
+We use the released checkpoint of Malczyk \emph{et al.}~\cite{malczyk_reinforcement_2026} as the teacher. During data collection, it labels each observation with six commands: three body-frame velocity components, body yaw rate, and camera pitch and yaw setpoints. During evaluation, we use the mean of its action distribution and its frozen depth latent, making its output deterministic for a fixed observation sequence.
+
+The dashed path in Fig.~\ref{fig:student-policy-architecture} shows the base student architecture. It adapts the compact recurrent design of Zhang \emph{et al.}~\cite{Zhang2025} to predict both vehicle and camera commands. Its inputs are an inverted, max-pooled $12\times16$ depth image $\mathbf{D}_t$ and a 12-dimensional state vector $\mathbf{s}_t$ containing body-frame velocity, gravity and goal directions, normalized goal distance, and camera pitch and yaw.
+
+Three convolutional layers with 32, 64, and 128 channels encode the depth image into a 192-dimensional feature. A linear layer projects
+the state vector to the same dimension. The two features are added and passed through the LeakyReLU activation $\phi$ to produce the GRU input
+$\mathbf{z}_t$. The 192-unit GRU supplies its hidden state $\mathbf{h}_t$ to a linear action head with a $\tanh$ activation. The six normalized outputs $\mathbf{a}_t\in[-1,1]^6$ are converted to velocity, yaw-rate, and camera-angle commands. The base student has 515,302 parameters and does not use the teacher's separate depth encoder and explicit occupancy map.
+
+We train the same base student first with behavioral cloning (BC) and then for four rounds of DAgger~\cite{ross_dagger_2011}, during which the teacher labels states visited by the student. We refer to the checkpoint saved after the fourth round as DAgger-r4. We use this checkpoint to initialize differentiable-physics fine-tuning because it outperforms the BC checkpoint in the initial zero-shot AirSim evaluation. The AirSim testbed is described in Section~\ref{subsec:airsim-testbed}. Fine-tuning aims to reduce command oscillation, improve obstacle avoidance at high speeds, and improve maneuverability in dense clutter.
+
+\subsection{Differentiable-Physics Fine-Tuning}
+
+We fine-tune DAgger-r4 with differentiable physics (DP), retaining the base student architecture, and call the resulting policy
+DP v1. Training uses a vectorized PyTorch surrogate with a $0.1$-s control interval, first-order velocity and pan--tilt camera
+responses, and analytical ray--box depth rendering. Following Zhang \emph{et al.}~\cite{Zhang2025}, we attenuate gradients through
+position, velocity, and yaw by $0.4^{\Delta t}$, where $\Delta t$ is the control interval. Each update uses 64 parallel 100-step rollouts with randomized corridor geometry, start and goal locations, obstacle poses, vehicle and camera responses, camera offsets, and target speeds of 1.0--2.0~m/s. Scenes include enclosed and open-sky settings, moving obstacles, and noisy depth.
+
+The fine-tuning objective is
+
+\begin{equation}
+\mathcal{L}
+= \lambda_o\mathcal{L}_{\mathrm{obs}}
++ \lambda_g\mathcal{L}_{\mathrm{goal}}
++ \lambda_s\mathcal{L}_{\mathrm{smooth}}
++ \lambda_a\mathcal{L}_{\mathrm{anchor}}.
+\label{eq:objective}
+\end{equation}
+
+The obstacle term penalizes low clearance (distance to the nearest obstacle), the goal term encourages progress and forward velocity,
+and the smoothness term penalizes changes between consecutive flight and camera commands. The anchor term keeps the policy close to frozen
+DAgger-r4 in open space while allowing larger deviations near obstacles. DP v1 uses 60 obstacles per batch, a 0.44-m safety radius,
+and 350 AdamW updates with weight decay $10^{-4}$ and a cosine learning-rate schedule from $3\times10^{-4}$ to $2\times10^{-5}$.
+
+We add feature-wise linear modulation (FiLM)~\cite{perez2018film} before feature fusion and fine-tune the augmented student with the
+DP v1 training configuration to obtain FiLM+DP v1. Normalized camera pitch $\psi_t$ and yaw $\gamma_t$ gate the visual
+feature elementwise:
+\begin{equation}
+\tilde{\mathbf{z}}_t =
+f_{\theta}(\mathbf{D}_t)\odot
+\left(\mathbf{1}+W_f[\psi_t,\gamma_t]^\top+b_f\right)
++ W_s\mathbf{s}_t.
+\label{eq:film}
+\end{equation}
+
+The fused feature passes through $\phi$ before entering the GRU. Zero-initializing the 576 FiLM parameters sets the gate to one, so the
+augmented student reproduces DAgger-r4 before fine-tuning.
+
+To improve navigation in dense clutter, we train a second FiLM variant, FiLM+DP v2. It shares the FiLM+DP v1 architecture shown in Fig.~\ref{fig:student-policy-architecture}. We train it
+for 400 updates in scenes with up to 80 obstacles, with five tall panels in 65\% of training worlds. The target speed decreases as obstacle clearance decreases. We also increase the safety radius
+to 0.46~m, add residual depth noise after median filtering, and use five times the base learning rate for the FiLM parameters.
+
+\input{figs/student_architecture}
+
+\section{Experimental Setup}
+
+
+\subsection{AirSim Testbed}
+\label{subsec:airsim-testbed}
+
+We use AirSim to evaluate whether policies developed in Aerial Gym and fine-tuned in a differentiable surrogate transfer to a visually richer simulator. No AirSim data are used to update the policy weights. Initial AirSim evaluations are used only for checkpoint selection and to guide subsequent surrogate training.
+
+Experiments use Microsoft AirSim 1.8.1 with the Unreal Engine 4 Blocks environment in 10-Hz lockstep. The camera produces $135\times240$ planar depth with an $87^{\circ}$ horizontal field of view and a 0.2--10~m range. Teacher inputs are resized to $270\times480$, while student inputs are pooled to $12\times16$. Gimbal pitch and yaw are limited to $\pm60^{\circ}$ and $\pm45^{\circ}$, respectively, with a 0.25-s response time and a maximum rate of $2\pi/3$~rad/s.
+
+The quadrotor is scaled by 0.5 to approximate the Aerial Gym collision envelope. A horizontal SimpleFlight gain of $K_p=0.5$ produces an approximately 0.32-s response time, and the camera is mounted 0.30~m forward. Standard arenas are enclosed rooms measuring 10--12~m by 5--8~m by 4--6~m, with starts and goals placed near opposite ends.
+
+The teacher integrates depth into a global voxel map with 0.1-m resolution and extracts a body-aligned $21^3$ local crop. AirSim uses SimpleFlight dynamics and Unreal Engine collision meshes, whereas the original teacher environment uses Isaac Gym and applies random disturbance wrenches. These simulator differences form part of the zero-shot transfer evaluation.
+
+\subsection{Evaluation Protocol and Test Regimes}
+
+Policies are compared on identical seeded courses. Success requires reaching within 1~m of the goal before collision or timeout. Standard, long-corridor, and L-turn limits are 15~s, 28~s, and 26~s, respectively. Table~\ref{tab:regimes} shows the 85 fixed-seed trials across the eight regimes.
+
+\begin{table*}[t]
+\centering
+\caption{AirSim Evaluation Regimes Used for the Final Student Comparison.}
+\label{tab:regimes}
+\scriptsize
+\renewcommand{\arraystretch}{1.02}
+\begin{tabular}{@{}lclc@{}}
+\toprule
+\textbf{Regime} & \textbf{Trials/policy} & \textbf{Environment} & \textbf{Purpose} \\
+\midrule
+Standard & 15 & Enclosed room, 30 obstacles & In-distribution navigation \\
+Dense clutter & 12 & 50 obstacles and 3 panels & Narrow-gap perception \\
+Extreme clutter & 10 & 80 obstacles and 5 panels & Capacity limit \\
+Dynamic & 10 & 18 static and 10 moving obstacles & Moving-obstacle response \\
+High speed & 10 & Standard room at 2.0~m/s & Agility and control lag \\
+Outdoor & 10 & 30 obstacles, no ceiling or side walls & Open-sky transfer \\
+D455 noise & 10 & Quadratic noise, dropouts, close outliers & Depth robustness \\
+Blind L-turn & 8 & Occluded goal behind a $90^{\circ}$ corner & Active camera use \\
+\bottomrule
+\end{tabular}
+\vspace{-3mm}
+\end{table*}
+
+The simulated D455 condition adds zero-mean noise with standard deviation $0.01d^2$, 3\% invalid close-range pixels, and 1.5\% multipath outliers from 0.4--2.5~m. Robust variants apply a $3\times3$ median filter before mapping or pooling. Control runs apply the same filter to the teacher and DAgger-r4 to isolate preprocessing effects. Ablations reset the GRU state, smooth commands exponentially, and freeze the gimbal at zero pitch and yaw. We record success, collision, timeout, completion time, average speed, mean absolute camera angles, and navigation command smoothness.
+
+\subsection{Compute Measurement}
+
+Deployment cost is measured at batch size one with one CPU thread. We report parameters, multiply--accumulate operations per recurrent step, and median post-warm-up latency. Teacher timing covers the frozen depth encoder, 3D grid encoder, recurrent head, and online mapper. Student timing includes preprocessing, the 12-dimensional state, convolutional encoder, GRU, and action head. Fine-tuning uses WSL2, one RTX 5070~Ti, PyTorch 2.8, and CUDA 12.8, with 350 first-stage and 400 revised-model updates.
+
+\section{Experimental Results}
+\label{sec:results}
+
+We ran 1,096 paired zero-shot AirSim flights across our sweeps, stress regimes, and ablations, comparing the $2.40\text{M}$-parameter RL teacher~\cite{malczyk_reinforcement_2026} against DAgger-r4 and our three differentiable-physics models (DP v1, FiLM+DP v1, and FiLM+DP v2).
+
+\subsection{Onboard Compute and Real-Time Latency}
+\label{sec:results_compute}
+
+Fig.~\ref{fig:latency} compares single-thread CPU latency per $10\text{ Hz}$ step between the test-time teacher and FiLM+DP v2. Replacing the teacher's $270{\times}480$ depth autoencoder and online $21^3$ occupancy grid with a $12{\times}16$ max-pooled CNN and GRU reduces parameters by $4.65\times$ ($2.40\text{M}$ to $515.9\text{k}$) and multiply--accumulate operations per step by $262\times$ ($382.2\text{M}$ to $1.46\text{M}$).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig1_cpu_latency}
+\vspace{-5.5mm}
+\caption{Single-thread CPU latency per $10\text{ Hz}$ step. Online 3D voxel mapping ($190.0\text{ ms}$) pushes the teacher past the $100\text{ ms}$ budget, whereas FiLM+DP v2 runs end-to-end in $0.56\text{ ms}$ ($358\times$ faster).}
+\label{fig:latency}
+\vspace{-3.5mm}
+\end{figure}
+
+Online ray-casting into the 3D occupancy map takes $190.0\text{ ms}$ of the teacher's $200.6\text{ ms}$ step time, exceeding the $100\text{ ms}$ budget at $10\text{ Hz}$. Even without mapping, the teacher's networks take $10.5\text{ ms}$ ($19\times$ slower). FiLM+DP v2 runs the $3{\times}3$ median filter ($0.06\text{ ms}$), depth pooling, FiLM-gated CNN, and GRU in $0.56\text{ ms}$ ($p_{95}{=}0.61\text{ ms}$), leaving $99.4\%$ of a single CPU core free for boards such as the Mango Pi~\cite{Zhang2025}.
+
+\subsection{Zero-Shot Transfer and Stress Evaluation}
+\label{sec:results_zeroshot}
+
+In a baseline sweep from $0$ to $30$ obstacles ($120$ flights), the teacher succeeded on $40/40$ runs, DAgger-r4 on $39/40$ ($97.5\%$), and BC on $38/40$ ($95.0\%$). On a $20\text{ m}$ corridor ($48$ obstacles, $N{=}8$), BC dropped to $75.0\%$ while the teacher, DAgger-r4, DP v1, and FiLM+DP v1 all reached $100\%$. Because DAgger-r4 held performance over longer horizons without GRU drift, we used it to initialize fine-tuning.
+
+\begin{table*}[!t]
+\centering
+\caption{Zero-Shot Paired AirSim Evaluation Across Eight Regimes (Identical Seeds; $85$ Flights per Policy). Entries Report Success Rate (\%) and Mean Successful Flight Time.}
+\label{tab:main_results}
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.02}
+\scriptsize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Evaluation Regime} & \textbf{$N$} & \textbf{Teacher} & \textbf{DAgger-r4} & \textbf{DP v1} & \textbf{FiLM+DP v1} & \textbf{FiLM+DP v2} \\
+\textbf{(Zero-Shot AirSim)} & & \textbf{(2.40M)} & \textbf{(515k)} & \textbf{(515k)} & \textbf{(516k)} & \textbf{(516k, +Med)} \\
+\midrule
+Standard Corridor (30 obs)             & 15 & \textbf{100.0} (8.8\,s) & 86.7 (9.5\,s)  & \textbf{100.0} (8.7\,s) & 86.7\textsuperscript{\dag} (8.6\,s) & 93.3\textsuperscript{$\star$} (8.7\,s) \\
+Dense Clutter (50 obs + 3 panels)      & 12 & \textbf{91.7}\textsuperscript{$\star$} (10.7\,s) & 58.3 (11.5\,s) & 66.7 (9.4\,s) & 66.7 (9.3\,s) & \textbf{83.3} (11.0\,s) \\
+Extreme Clutter (80 obs + 5 panels)    & 10 & \textbf{60.0} (10.6\,s) & 10.0 (12.4\,s) & 30.0 (8.9\,s) & 30.0 (9.2\,s) & \textbf{40.0} (9.9\,s) \\
+Dynamic Obstacles (18 stat.\,+\,10 mov.) & 10 & \textbf{50.0} (9.8\,s)  & \textbf{50.0} (10.4\,s) & \textbf{50.0} (9.3\,s) & 40.0 (9.4\,s) & \textbf{50.0} (9.6\,s) \\
+2$\times$ High Speed ($2.0\text{ m/s}$, 30 obs) & 10 & 80.0 (5.2\,s) & 20.0 (6.8\,s) & 80.0 (5.4\,s) & \textbf{100.0}\textsuperscript{\ddag} (5.2\,s) & 70.0 (6.1\,s) \\
+Open-Sky Outdoor (no walls/ceiling)    & 10 & 60.0\textsuperscript{$\star$} (11.4\,s) & 60.0\textsuperscript{$\star$} (11.7\,s) & \textbf{90.0} (9.8\,s) & \textbf{90.0} (9.8\,s) & \textbf{90.0}\textsuperscript{$\star$} (9.8\,s) \\
+RealSense D455 Noise (+$3{\times}3$ Med)\textsuperscript{\S} & 10 & 90.0\textsuperscript{$\star$} (9.6\,s) & \textbf{100.0} (9.8\,s) & \textbf{100.0} (8.8\,s) & 90.0 (8.8\,s) & 90.0 (8.8\,s) \\
+Blind $90^\circ$ L-Turn (16 obs)       & 8  & \textbf{100.0} (13.1\,s) & \textbf{100.0} (13.4\,s) & \textbf{100.0} (12.6\,s) & \textbf{100.0} (12.6\,s) & \textbf{100.0} (12.8\,s) \\
+\midrule
+\textbf{Aggregate ($85$ Flights; 95\% CI)} & \textbf{85} & \textbf{80.0\%} [70.3, 87.1] & 61.2\% [50.6, 70.8] & \textbf{77.6\%} [67.7, 85.2] & 75.3\% [65.2, 83.2] & \textbf{77.6\%} [67.7, 85.2] \\
+\quad Crashes / Timeouts \;$|$\; Std.\,30 $\mathrm{TV}_{\text{nav}}$ & -- & 9 / 8 \;$|$\; 0.218 & 28 / 5 \;$|$\; 0.247 & 19 / 0 \;$|$\; \textbf{0.059} & 21 / 0 \;$|$\; 0.061 & \textbf{16} / 3 \;$|$\; 0.074 \\
+\bottomrule
+\end{tabular}
+\begin{flushleft}
+\vspace{-1.5mm}
+\scriptsize
+\textsuperscript{$\star$}Zero crashes ($0\%$); remaining failures are timeouts.
+\textsuperscript{\dag}\textbf{100.0\%} ($15/15$, $8.6\text{ s}$) with the $3{\times}3$ median filter.
+\textsuperscript{\ddag}$90.0\%$ ($9/10$) with the $3{\times}3$ median filter.
+\textsuperscript{\S}All unfiltered models score \textbf{0.0\%} ($0/10$) under raw D455 noise; every column here uses the same $0.06\text{ ms}$ $3{\times}3$ median filter.
+\end{flushleft}
+\vspace{-4.5mm}
+\end{table*}
+
+Table~\ref{tab:main_results} summarizes the eight-regime comparison ($85$ paired flights per policy). We first identified where the $2.40\text{M}$ teacher fails. Under raw D455 depth noise it drops to $0\%$ because noisy pixels latch voxels as occupied in the map, creating phantom walls that trap the drone. With moving obstacles it falls to $50\%$ as outdated occupied voxels remain behind passing objects. In open-sky outdoor arenas it never crashes, but times out on $40\%$ of runs ($60\%$ success) because $10\text{ m}$ sky depth causes it to drift wide of the goal. At $85$ obstacles it reaches $60\%$, and at $2.0\text{ m/s}$ it drops to $80\%$.
+
+Differentiable-physics fine-tuning raises aggregate student success from DAgger-r4's $61.2\%$ to $77.6\%$ ($66/85$) for both DP v1 and FiLM+DP v2, retaining $97\%$ of the teacher's $80.0\%$ ($68/85$) at $358\times$ lower CPU latency. Training with open-sky scenes and $1.0$--$2.0\text{ m/s}$ speeds in the surrogate lets fine-tuned students beat the teacher by $30\text{ pp}$ outdoors ($90\%$ vs.\ $60\%$, $1.6\text{ s}$ faster) and reach $100\%$ ($10/10$) at $2.0\text{ m/s}$ with FiLM+DP v1 (vs.\ teacher's $80\%$). Between the two v1 models, DP v1 and FiLM+DP v1 differ by at most one flight on dynamic or noisy rooms (and tie at $100\%$ on standard corridors once median-filtered), while FiLM gives FiLM+DP v1 an edge at $2.0\text{ m/s}$ ($100\%$ vs.\ $80\%$).
+
+In dense $53$-obstacle clutter, both v1 models stayed at $66.7\%$ (vs.\ teacher's $91.7\%$) because they kept flying near $0.93\text{ m/s}$ into narrow gaps. A test that slowed the drone down whenever an obstacle came within $2.0\text{ m}$ raised FiLM+DP v1 to $75.0\%$ on dense clutter and $50.0\%$ on extreme clutter. To learn this behavior during training without hard-coded braking rules, FiLM+DP v2 scales its target forward speed with minimum obstacle clearance $d_{\min}$ ($d_{\text{clear}}{=}1.35\text{ m}$):
+\begin{equation}
+\label{eq:brake}
+v_{\text{tgt}}(d_{\min}) = v_{\text{scale}}\!\left(0.45 + 0.50\,\operatorname{clip}\!\Bigl(\tfrac{d_{\min}-0.40}{d_{\text{clear}}-0.40},\,0,\,1\Bigr)\right).
+\end{equation}
+During evaluation, FiLM+DP v2 cruises at $0.95\text{ m/s}$ in standard rooms, slows to $0.89\text{ m/s}$ in dense clutter (matching the teacher's $0.90\text{ m/s}$), and slows to $0.84\text{ m/s}$ at $85$ obstacles. Dense-clutter success increases to $83.3\%$ (closing three-quarters of the gap to the teacher), extreme clutter rises to $40\%$, total crashes drop $43\%$ versus DAgger-r4 ($28$ to $16$), and crashes reach $0\%$ on standard and outdoor courses.
+
+% ============================================================================
+\section{Ablation Studies}
+\label{sec:ablations}
+
+We isolate each design choice one variable at a time and test how policies scale with flight speed (Fig.~\ref{fig:ablations}).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig2_ablations}
+\vspace{-5.5mm}
+\caption{(a)~Single-component ablations on identical seeds (all success rates, higher is better). Removing GRU memory, active gimbal control, median depth filtering, or clutter braking each lowers success on its target regime. (b)~Paired speed sweep across the same $10$ standard $30$-obstacle courses from $1.0$ to $2.5\text{ m/s}$; shaded region marks speeds above the $2.0\text{ m/s}$ fine-tuning range.}
+\label{fig:ablations}
+\vspace{-4mm}
+\end{figure*}
+
+Fig.~\ref{fig:ablations}a shows the effect of removing one component at a time. Resetting the GRU hidden state every step drops FiLM+DP v2 on standard $30$-obstacle rooms from $93.3\%$ to $40.0\%$ ($0\%$ crashes, $60\%$ timeouts), because learned braking stops the drone instead of crashing it, yet without memory it stalls behind obstacles. By comparison, resetting DAgger-r4 collapses it from $86.7\%$ to $0\%$ ($100\%$ crashes). Next, locking the pan--tilt gimbal at $(0^\circ,0^\circ)$ on blind $90^\circ$ L-turns leaves the teacher ($7.3^\circ$ mean yaw) and DAgger-r4 ($6.4^\circ$) at $100\%$, since both yaw the airframe around corners. FiLM+DP v1 scans $2.3\times$ wider ($16.8^\circ$) and relies on camera orientation to steer around corners, dropping from $100\%$ to $0\%$ ($0/8$) when locked (and from $100\%$ to $60\%$ at $2.0\text{ m/s}$). Because FiLM+DP v2 pans less ($10.6^\circ$) and slows near walls, locking its gimbal drops it from $100\%$ to $87.5\%$ (one corner-wall crash). Removing the $0.06\text{ ms}$ $3{\times}3$ median filter under D455 noise drops FiLM+DP v2 from $90\%$ to $0\%$; every unfiltered policy fails at $0\%$ because \texttt{max\_pool2d} lets one close outlier fill an $11{\times}15$ student patch, while noisy pixels latch voxels as occupied in the teacher's map. Giving every policy the same $3{\times}3$ median filter restores all models to $90$--$100\%$ (Table~\ref{tab:main_results}). Finally, removing the clutter-braking objective lowers dense $53$-obstacle success from $83.3\%$ (FiLM+DP v2) to $66.7\%$ (FiLM+DP v1).
+
+To evaluate the flight oscillation seen in DAgger-r4 as obstacles cross $12{\times}16$ cell boundaries, we measure command jitter as the mean step-to-step change in navigation commands with $\mathbf{a}^{\text{nav}}_{t} = [v_x, v_y, v_z, \dot{\psi}]^\top$:
+\begin{equation}
+\label{eq:tv_nav}
+\mathrm{TV}_{\text{nav}} = \frac{1}{T-1}\sum_{t=1}^{T-1} \left\| \mathbf{a}^{\text{nav}}_{t} - \mathbf{a}^{\text{nav}}_{t-1} \right\|_2.
+\end{equation}
+Filtering DAgger-r4 outputs with an exponential moving average $\tilde{\mathbf{a}}_t = 0.5\,\mathbf{a}_t + 0.5\,\tilde{\mathbf{a}}_{t-1}$ cuts jitter from $0.247$ to $0.104$ and raises $1.0\text{ m/s}$ standard success to $93.3\%$. However, its $\approx 100\text{ ms}$ delay postpones avoidance turns by about $0.20\text{ m}$ at $2.0\text{ m/s}$, dropping high-speed success from $20\%$ to $10\%$. Training smoothness directly into the weights lowers $\mathrm{TV}_{\text{nav}}$ to $0.059$--$0.074$ ($3$--$3.7\times$ below the teacher) with no filter lag.
+
+Fig.~\ref{fig:ablations}b sweeps target speed from $1.0$ to $2.5\text{ m/s}$ on the same $10$ courses ($30$ obstacles). DAgger-r4 falls steadily from $100\%$ at $1.0\text{ m/s}$ to $50\%$, $20\%$, and $0\%$ at $2.5\text{ m/s}$. FiLM+DP v1 reaches $100\%$ at $1.5$ and $2.0\text{ m/s}$ (exceeding the teacher's $80\%$ at $2.0\text{ m/s}$) and holds $60\%$ at $2.5\text{ m/s}$, above the $2.0\text{ m/s}$ training limit. FiLM+DP v2 is steadier across speeds ($80\%$, $80\%$, $70\%$, $60\%$), trading peak mid-speed performance for dense-clutter safety while staying close to the teacher ($70\%$) at $2.5\text{ m/s}$.
+
+% ============================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+Removing the 3D occupancy map brings two benefits beyond the $358\times$ latency speedup. First, once noisy depth pixels or moving obstacles latch voxels as occupied in a static 3D grid, those phantom obstacles keep obstructing the teacher, whereas a map-free recurrent student forgets transient artifacts on the next frame. Even with the same $3{\times}3$ median filter, rare adjacent outlier pairs still freeze in the teacher's map, leaving DP v1 faster and $5.1\times$ smoother under D455 noise ($0.059$ vs.\ $0.302$). Second, dropping non-differentiable ray-casting allows $10\text{ min}$ GPU fine-tuning through differentiable physics, letting the student beat the teacher on smoothness, outdoor flight, and $2.0\text{ m/s}$ speed instead of staying bounded by imitation.
+
+Comparing FiLM+DP v1 and FiLM+DP v2 highlights a speed--caution tradeoff. Both reach similar aggregate retention ($75.3\%$ and $77.6\%$), but v1 excels at $1.5$--$2.0\text{ m/s}$ ($100\%$) while v2's clutter braking~\eqref{eq:brake} improves dense-clutter success ($83.3\%$) and eliminates crashes on standard and outdoor runs at the cost of slower cornering at $2.0\text{ m/s}$ ($70\%$). Conditioning the policy on a runtime safety-margin scalar would let one model switch between fast and cautious flight.
+
+Three limitations remain. In $85$-obstacle rooms, the teacher leads $60\%$ to $40\%$: over an $87^\circ$ field of view, each $12{\times}16$ max-pooled cell covers about $5.4^\circ$ ($0.28\text{ m}$ at $3\text{ m}$ range), visually inflating thin rods and closing narrow gaps while exceeding the memory capacity of a $192$-unit GRU. On moving obstacles, every model stays near $40$--$50\%$ because single-frame depth gives no obstacle velocity, and estimating scene flow across frames requires compensating for gimbal rotation. Finally, although fine-tuned students reach $100\%$ on blind L-turns and $20\text{ m}$ corridors, our fine-tuning loss has no exploration reward, so dead-end backtracking mazes and physical hardware flights remain untested.
+
+
+\section{Conclusion and Future Work}
+
+We distilled a 2.40M-parameter active-perception RL teacher into a map-free 516k-parameter CNN--GRU student with camera-angle FiLM conditioning and fine-tuned it in a differentiable PyTorch flight simulator. Eliminating the 3D occupancy map and depth autoencoder cuts single-thread CPU latency by $358\times$ ($200.6\text{ ms}$ to $0.56\text{ ms}$ at $10\text{ Hz}$), bringing active-perception flight well within the compute budget of CPU-only boards such as the Mango Pi. Across $85$ paired zero-shot AirSim trials, our fine-tuned students retain $97\%$ of the teacher's aggregate success ($77.6\%$ vs.\ $80.0\%$) while outperforming it in open-sky flight, at $2.0\text{ m/s}$, and on command smoothness.
+
+Several directions remain for future work. A natural next step is deploying the student on physical hardware similar to Fig.~\ref{fig:approach}b with an actuated camera mount to validate real-world sim-to-real transfer. Second, while Fig.~\ref{fig:latency} shows that full 3D voxel mapping dominates teacher latency, \cite{malczyk_reinforcement_2026} found that a local occupancy grid reduces crashes in extreme clutter; compact learned or compressed local grids could recover part of that benefit at low cost. Finally, formulating a differentiable exploration objective would allow training active-perception policies from scratch through differentiable physics without an RL teacher.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
